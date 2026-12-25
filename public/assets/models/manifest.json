@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "note": "Drop custom rigged glTF/GLB assets into public/assets/models/ and map keys (e.g., 'alden', 'isolde', 'vaelor', 'gilded_longsword', 'stormpiercer_lance') to override procedural rigs automatically.",
+  "models": {}
+}
