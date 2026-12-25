@@ -1,0 +1,72 @@
+name: Build iOS IPA (Unsigned)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck & run unit tests
+        run: npm run typecheck && npm test
+
+      - name: Build web bundle
+        run: npm run build
+
+      - name: Sync Capacitor iOS project
+        run: npx cap sync ios
+
+      - name: Archive iOS app (unsigned)
+        run: |
+          mkdir -p build
+          # Check whether CocoaPods workspace exists (Capacitor 7 SPM vs Pods)
+          if [ -d "ios/App/App.xcworkspace" ]; then
+            xcodebuild archive \
+              -workspace ios/App/App.xcworkspace \
+              -scheme App \
+              -configuration Release \
+              -destination 'generic/platform=iOS' \
+              -archivePath build/App.xcarchive \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY=""
+          else
+            xcodebuild archive \
+              -project ios/App/App.xcodeproj \
+              -scheme App \
+              -configuration Release \
+              -destination 'generic/platform=iOS' \
+              -archivePath build/App.xcarchive \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY=""
+          fi
+
+      - name: Package AshenCrown-unsigned.ipa
+        run: |
+          rm -rf build/Payload build/AshenCrown-unsigned.ipa
+          mkdir -p build/Payload
+          cp -R build/App.xcarchive/Products/Applications/App.app build/Payload/
+          cd build && zip -qry AshenCrown-unsigned.ipa Payload
+          ls -lh AshenCrown-unsigned.ipa
+
+      - name: Upload unsigned IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AshenCrown-unsigned-ipa
+          path: build/AshenCrown-unsigned.ipa
+          retention-days: 30

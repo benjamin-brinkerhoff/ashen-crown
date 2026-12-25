@@ -1,0 +1,8 @@
+node_modules/
+dist/
+build/
+.superpowers/
+.DS_Store
+*.log
+ios/App/Pods/
+ios/App/App/public/
