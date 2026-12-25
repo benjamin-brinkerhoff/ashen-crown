@@ -113,6 +113,7 @@ export class GameEngine {
 
     this.mountActiveZoneScene();
     this.positionTitleShowcase();
+    this.combatCam.snapTitleCamera(this.renderer.camera, this.activeZone.zoneMode === 'hub');
     this.syncTrailPalette();
 
     window.addEventListener('resize', this.handleResize);
@@ -169,6 +170,10 @@ export class GameEngine {
       this.callbacks.onCallout('OAKHAVEN VILLAGE', '#ffd985');
     } else {
       this.combatCam.reset(snap.player.x, snap.player.z, snap.boss.x, snap.boss.z);
+      this.vaelorRig.cape.reset(
+        new THREE.Vector3(snap.boss.x, snap.boss.y + 2.75, snap.boss.z - 0.55),
+        new THREE.Vector3(0, 0, -1),
+      );
       this.callbacks.onCallout('RUINED CATHEDRAL', '#9dc9ff');
     }
     this.knights[snap.activeKnightId].cape.reset(
@@ -221,12 +226,12 @@ export class GameEngine {
     this.knights.alden.setVisible(true);
     this.knights.isolde.setVisible(true);
     if (this.activeZone.zoneMode === 'hub') {
-      this.knights.alden.root.position.set(-1.9, 0, 11.4);
-      this.knights.alden.root.rotation.y = Math.PI - 0.14;
-      this.knights.isolde.root.position.set(1.9, 0, 12.0);
-      this.knights.isolde.root.rotation.y = Math.PI + 0.16;
-      this.knights.alden.cape.reset(new THREE.Vector3(-1.9, 1.6, 11.1), new THREE.Vector3(0, 0, 1));
-      this.knights.isolde.cape.reset(new THREE.Vector3(1.9, 1.6, 11.7), new THREE.Vector3(0, 0, 1));
+      this.knights.alden.root.position.set(-2.3, 0, 11.4);
+      this.knights.alden.root.rotation.y = 0.28;
+      this.knights.isolde.root.position.set(2.3, 0, 11.6);
+      this.knights.isolde.root.rotation.y = -0.28;
+      this.knights.alden.cape.reset(new THREE.Vector3(-2.3, 1.6, 11.0), new THREE.Vector3(0, 0, -1));
+      this.knights.isolde.cape.reset(new THREE.Vector3(2.3, 1.6, 11.2), new THREE.Vector3(0, 0, -1));
     } else {
       this.knights.alden.root.position.set(-2.1, 0, 5.2);
       this.knights.alden.root.rotation.y = Math.PI - 0.16;
@@ -291,6 +296,7 @@ export class GameEngine {
     this.trails.clear();
     this.bossTrail.clear();
     this.positionTitleShowcase();
+    this.combatCam.snapTitleCamera(this.renderer.camera, this.activeZone.zoneMode === 'hub');
     this.callbacks.onSnapshot(this.sim.getSnapshot(), this.mode, this.lockOn, this.currentFps);
   }
 

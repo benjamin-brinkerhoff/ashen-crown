@@ -5,6 +5,7 @@ import {
   createStylizedArmorMaterial,
 } from '../../engine/render/materials';
 import type { TextureLibrary } from '../../engine/render/textures';
+import { createGarmentTextures } from '../characters/GarmentTextures';
 import {
   VILLAGE_BRIDGE_CENTER,
   VILLAGE_COTTAGES,
@@ -132,7 +133,8 @@ export function buildOakhavenVillage(textures: TextureLibrary): VillageSceneHand
   square.receiveShadow = true;
   group.add(square);
 
-  const roadMat = track(new THREE.MeshStandardMaterial({ color: '#6b655c', roughness: 0.9, metalness: 0.04 }));
+  const roadTex = track(createGarmentTextures());
+  const roadMat = track(new THREE.MeshStandardMaterial({ map: roadTex.flagstoneRoadMap, roughness: 0.86, metalness: 0.06 }));
   const northRoad = new THREE.Mesh(track(new THREE.PlaneGeometry(6.8, 34)), roadMat);
   northRoad.rotation.x = -Math.PI / 2;
   northRoad.position.set(0, 0.02, -6.5);

@@ -30,69 +30,87 @@ export function createWeaponMesh(
   if (meshFactoryKey === 'gilded_longsword') {
     const steelMat = track(
       createStylizedArmorMaterial({
-        color: '#e6eefb',
+        color: '#bcc6d6',
         textures: textures.damascusSteel,
-        metalness: 0.94,
-        roughness: 0.16,
-        rimColor: '#fff2c2',
-        rimStrength: 0.72,
-      }),
-    );
-    const goldMat = track(
-      createStylizedArmorMaterial({
-        color: '#f0c462',
-        textures: textures.gildedGold,
-        metalness: 0.95,
+        metalness: 0.92,
         roughness: 0.22,
-        rimColor: '#ffe8a8',
-        rimStrength: 0.65,
+        rimColor: '#ffe3bc',
+        rimStrength: 0.68,
       }),
     );
-    const glowMaterial = track(createEmissiveGlowMaterial('#ffc864', 2.4, 0.95));
+    const guardMat = track(
+      createStylizedArmorMaterial({
+        color: '#8f7d64',
+        textures: textures.gildedGold,
+        metalness: 0.9,
+        roughness: 0.28,
+        rimColor: '#ffda98',
+        rimStrength: 0.52,
+      }),
+    );
+    const glowMaterial = track(createEmissiveGlowMaterial('#ff7e2e', 2.9, 0.96));
 
-    // Leather-wrapped grip
+    // Leather-wrapped tapered grip (Sir Aldric Photo 3)
     const grip = new THREE.Mesh(
-      track(new THREE.CylinderGeometry(0.032, 0.038, 0.42, 8)),
-      track(new THREE.MeshStandardMaterial({ color: '#3b201b', roughness: 0.85 })),
+      track(new THREE.CylinderGeometry(0.028, 0.036, 0.44, 10)),
+      track(new THREE.MeshStandardMaterial({ color: '#45261a', roughness: 0.86 })),
     );
     grip.position.y = -0.14;
     group.add(grip);
 
-    // Sunburst pommel
-    const pommel = new THREE.Mesh(track(new THREE.OctahedronGeometry(0.075, 0)), goldMat);
-    pommel.position.y = -0.37;
+    // Sculpted faceted steel pommel
+    const pommel = new THREE.Mesh(track(new THREE.OctahedronGeometry(0.068, 0)), guardMat);
+    pommel.scale.set(1.0, 0.85, 0.72);
+    pommel.position.y = -0.38;
     group.add(pommel);
 
-    // Swept winged crossguard
-    const guard = new THREE.Mesh(track(new THREE.BoxGeometry(0.56, 0.075, 0.11)), goldMat);
-    guard.position.y = 0.09;
+    // Swept medieval crossguard with central glowing diamond ember stone
+    const guardShape = new THREE.Shape();
+    guardShape.moveTo(-0.34, 0.02);
+    guardShape.quadraticCurveTo(-0.18, -0.02, 0, -0.06);
+    guardShape.quadraticCurveTo(0.18, -0.02, 0.34, 0.02);
+    guardShape.lineTo(0.28, 0.06);
+    guardShape.quadraticCurveTo(0.12, 0.03, 0, 0.09);
+    guardShape.quadraticCurveTo(-0.12, 0.03, -0.28, 0.06);
+    guardShape.closePath();
+    const guardGeo = track(
+      new THREE.ExtrudeGeometry(guardShape, { depth: 0.055, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 1 }),
+    );
+    guardGeo.translate(0, 0.09, -0.027);
+    const guard = new THREE.Mesh(guardGeo, guardMat);
     group.add(guard);
 
-    const wingL = new THREE.Mesh(track(new THREE.ConeGeometry(0.055, 0.24, 5)), goldMat);
-    wingL.position.set(-0.31, 0.14, 0);
-    wingL.rotation.z = 1.1;
-    group.add(wingL);
+    const gem = new THREE.Mesh(track(new THREE.OctahedronGeometry(0.038, 0)), glowMaterial);
+    gem.position.set(0, 0.11, 0);
+    group.add(gem);
 
-    const wingR = wingL.clone();
-    wingR.position.x = 0.31;
-    wingR.rotation.z = -1.1;
-    group.add(wingR);
-
-    // Broad royal blade body + tip
-    const blade = new THREE.Mesh(track(new THREE.BoxGeometry(0.115, 1.52, 0.03)), steelMat);
-    blade.position.y = 0.88;
+    // Broad beveled medieval longsword blade (ExtrudeGeometry diamond taper!)
+    const bladeShape = new THREE.Shape();
+    bladeShape.moveTo(-0.088, 0.13);
+    bladeShape.lineTo(0.088, 0.13);
+    bladeShape.lineTo(0.054, 1.56);
+    bladeShape.lineTo(0, 1.98);
+    bladeShape.lineTo(-0.054, 1.56);
+    bladeShape.closePath();
+    const bladeGeo = track(
+      new THREE.ExtrudeGeometry(bladeShape, { depth: 0.018, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 1 }),
+    );
+    bladeGeo.translate(0, 0, -0.009);
+    const blade = new THREE.Mesh(bladeGeo, steelMat);
     blade.castShadow = true;
     group.add(blade);
 
-    const tip = new THREE.Mesh(track(new THREE.ConeGeometry(0.076, 0.34, 4)), steelMat);
-    tip.position.y = 1.81;
-    tip.rotation.y = Math.PI / 4;
-    group.add(tip);
-
-    // Radiant golden fuller core running down center of blade
-    const fuller = new THREE.Mesh(track(new THREE.BoxGeometry(0.028, 1.48, 0.04)), glowMaterial);
-    fuller.position.y = 0.90;
+    // Glowing ember rune fuller running cleanly down both faces of the blade
+    const fuller = new THREE.Mesh(track(new THREE.BoxGeometry(0.022, 1.18, 0.048)), glowMaterial);
+    fuller.position.y = 0.80;
     group.add(fuller);
+
+    for (let i = 0; i < 4; i++) {
+      const tick = new THREE.Mesh(track(new THREE.BoxGeometry(0.052 - i * 0.007, 0.016, 0.048)), glowMaterial);
+      tick.position.y = 0.34 + i * 0.24;
+      tick.rotation.z = i % 2 === 0 ? 0.52 : -0.52;
+      group.add(tick);
+    }
 
     hiltSocket.position.set(0, 0.22, 0);
     tipSocket.position.set(0, 1.98, 0);
@@ -109,69 +127,67 @@ export function createWeaponMesh(
     };
   }
 
-  // Stormpiercer Lance
+  // Stormpiercer Lance (crystalline silver-sapphire jousting spear matching Lady Lyra Photo 2!)
   const cobaltMat = track(
     createStylizedArmorMaterial({
-      color: '#5a79a8',
+      color: '#344f7d',
       textures: textures.damascusSteel,
-      metalness: 0.92,
-      roughness: 0.18,
+      metalness: 0.9,
+      roughness: 0.2,
       rimColor: '#9ce0ff',
       rimStrength: 0.8,
     }),
   );
   const silverMat = track(
     createStylizedArmorMaterial({
-      color: '#e5eeff',
+      color: '#dce8fc',
       textures: textures.damascusSteel,
       metalness: 0.95,
       roughness: 0.14,
-      rimColor: '#b7ecff',
+      rimColor: '#c0ecff',
       rimStrength: 0.82,
     }),
   );
   const glowMaterial = track(createEmissiveGlowMaterial('#6ad6ff', 2.8, 0.96));
 
-  const shaft = new THREE.Mesh(track(new THREE.CylinderGeometry(0.032, 0.038, 1.45, 8)), cobaltMat);
-  shaft.position.y = 0.15;
+  const shaft = new THREE.Mesh(track(new THREE.CylinderGeometry(0.028, 0.036, 1.48, 10)), cobaltMat);
+  shaft.position.y = 0.14;
   group.add(shaft);
 
-  // Conical vamplate handguard shield
-  const vamplate = new THREE.Mesh(track(new THREE.ConeGeometry(0.24, 0.36, 10)), silverMat);
+  // Sculpted crystalline vamplate shield handguard
+  const vamplate = new THREE.Mesh(track(new THREE.ConeGeometry(0.22, 0.38, 8)), silverMat);
   vamplate.position.y = 0.24;
   vamplate.castShadow = true;
   group.add(vamplate);
 
-  const guardRing = new THREE.Mesh(track(new THREE.TorusGeometry(0.23, 0.025, 8, 16)), glowMaterial);
-  guardRing.position.y = 0.09;
+  const guardRing = new THREE.Mesh(track(new THREE.TorusGeometry(0.21, 0.022, 8, 16)), glowMaterial);
+  guardRing.position.y = 0.08;
   guardRing.rotation.x = Math.PI / 2;
   group.add(guardRing);
 
-  // Fluted long jousting spearhead
-  const head = new THREE.Mesh(track(new THREE.ConeGeometry(0.115, 2.08, 6)), silverMat);
-  head.position.y = 1.62;
+  // Fluted tapering spearhead + glowing inner ice-crystal ribs
+  const head = new THREE.Mesh(track(new THREE.ConeGeometry(0.095, 2.15, 6)), silverMat);
+  head.position.y = 1.66;
   head.castShadow = true;
   group.add(head);
 
-  // Crackling sapphire energy vane rings near lance tip
   for (let i = 0; i < 3; i++) {
     const fin = new THREE.Mesh(
-      track(new THREE.TorusGeometry(0.095 - i * 0.022, 0.015, 6, 14)),
+      track(new THREE.OctahedronGeometry(0.08 - i * 0.014, 0)),
       glowMaterial,
     );
-    fin.position.y = 1.05 + i * 0.42;
-    fin.rotation.x = Math.PI / 2 + 0.15;
+    fin.scale.set(0.7, 2.2, 0.7);
+    fin.position.y = 0.88 + i * 0.42;
     group.add(fin);
   }
 
-  // Counterweight butt spike
-  const spike = new THREE.Mesh(track(new THREE.ConeGeometry(0.048, 0.28, 6)), silverMat);
+  const spike = new THREE.Mesh(track(new THREE.ConeGeometry(0.044, 0.28, 6)), silverMat);
   spike.position.y = -0.68;
   spike.rotation.x = Math.PI;
   group.add(spike);
 
   hiltSocket.position.set(0, 0.55, 0);
-  tipSocket.position.set(0, 2.68, 0);
+  tipSocket.position.set(0, 2.74, 0);
   group.add(hiltSocket, tipSocket);
 
   return {

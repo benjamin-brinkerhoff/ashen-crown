@@ -9,12 +9,24 @@ interface ClothNode {
  * Lightweight pinned Verlet cloth grid for knight capes & boss banners.
  * Reacts smoothly to sprint momentum, dashes, jumps, and cathedral wind gusts.
  */
+export interface VerletClothOptions {
+  map?: THREE.Texture;
+  alphaMap?: THREE.Texture;
+  alphaTest?: number;
+  roughness?: number;
+  metalness?: number;
+  emissive?: string;
+  emissiveIntensity?: number;
+  flareBottom?: number;
+}
+
 export class VerletCloth {
   public readonly mesh: THREE.Mesh;
   private readonly cols: number;
   private readonly rows: number;
   private readonly width: number;
   private readonly segLen: number;
+  private readonly flareBottom: number;
   private readonly nodes: ClothNode[] = [];
   private readonly geo: THREE.PlaneGeometry;
   private readonly mat: THREE.MeshStandardMaterial;
@@ -25,20 +37,29 @@ export class VerletCloth {
     cols: number,
     rows: number,
     color: string,
-    emissive = '#000000',
+    emissiveOrOpts: string | VerletClothOptions = '#000000',
   ) {
+    const opts: VerletClothOptions =
+      typeof emissiveOrOpts === 'string'
+        ? { emissive: emissiveOrOpts }
+        : emissiveOrOpts;
+
     this.cols = cols;
     this.rows = rows;
     this.width = width;
     this.segLen = height / (rows - 1);
+    this.flareBottom = opts.flareBottom ?? 0.42;
 
     this.geo = new THREE.PlaneGeometry(width, height, cols - 1, rows - 1);
     this.mat = new THREE.MeshStandardMaterial({
       color: new THREE.Color(color),
-      emissive: new THREE.Color(emissive),
-      emissiveIntensity: 0.15,
-      roughness: 0.82,
-      metalness: 0.12,
+      map: opts.map,
+      alphaMap: opts.alphaMap,
+      alphaTest: opts.alphaTest ?? (opts.alphaMap ? 0.35 : 0),
+      emissive: new THREE.Color(opts.emissive ?? '#000000'),
+      emissiveIntensity: opts.emissiveIntensity ?? 0.14,
+      roughness: opts.roughness ?? 0.84,
+      metalness: opts.metalness ?? 0.1,
       side: THREE.DoubleSide,
     });
     this.mesh = new THREE.Mesh(this.geo, this.mat);
@@ -56,14 +77,14 @@ export class VerletCloth {
   reset(anchorPos: THREE.Vector3, backDir: THREE.Vector3): void {
     const right = new THREE.Vector3(-backDir.z, 0, backDir.x).normalize();
     for (let r = 0; r < this.rows; r++) {
-      const flare = 1 + (r / this.rows) * 0.35;
+      const flare = 1 + (r / this.rows) * this.flareBottom;
       for (let c = 0; c < this.cols; c++) {
         const u = this.cols > 1 ? c / (this.cols - 1) - 0.5 : 0;
         const idx = r * this.cols + c;
         const p = this.nodes[idx].pos;
         p.copy(anchorPos)
           .addScaledVector(right, u * this.width * flare)
-          .addScaledVector(backDir, r * this.segLen * 0.35);
+          .addScaledVector(backDir, r * this.segLen * 0.38);
         p.y -= r * this.segLen;
         this.nodes[idx].prev.copy(p);
       }
@@ -82,7 +103,7 @@ export class VerletCloth {
     const gravY = -12.5 * safeDt * safeDt;
 
     for (let r = 0; r < this.rows; r++) {
-      const flare = 1 + (r / this.rows) * 0.38;
+      const flare = 1 + (r / this.rows) * this.flareBottom;
       for (let c = 0; c < this.cols; c++) {
         const idx = r * this.cols + c;
         const node = this.nodes[idx];
@@ -137,6 +158,14 @@ export class VerletCloth {
     }
     attr.needsUpdate = true;
     this.geo.computeVertexNormals();
+  }
+
+  setRgbaTexture(tex: THREE.Texture): void {
+    this.mat.map = tex;
+    this.mat.alphaMap = null;
+    this.mat.alphaTest = 0.42;
+    this.mat.color.set('#ffffff');
+    this.mat.needsUpdate = true;
   }
 
   dispose(): void {
