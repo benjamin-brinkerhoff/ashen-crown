@@ -161,11 +161,17 @@ export type SimEvent =
   | { type: 'shockwave'; ring: ShockwaveRing }
   | { type: 'skill'; knightId: KnightId; x: number; y: number; z: number }
   | { type: 'burst'; knightId: KnightId; x: number; y: number; z: number }
+  | { type: 'portal'; portal: { id: string; targetZoneId: string; label: string; spawnPosition: { x: number; y: number; z: number } } }
   | { type: 'player_ko'; knightId: KnightId }
   | { type: 'victory' }
   | { type: 'defeat' };
 
 export interface SimulationSnapshot {
+  zoneId: string;
+  zoneName: string;
+  zoneMode: 'hub' | 'boss';
+  nearbyInteractable: { id: string; kind: 'armory' | 'shrine' | 'dummy'; label: string; x: number; y: number; z: number } | null;
+  nearbyPortal: { id: string; targetZoneId: string; label: string } | null;
   outcome: DuelOutcome;
   activeKnightId: KnightId;
   equippedArtifact: ArtifactId;

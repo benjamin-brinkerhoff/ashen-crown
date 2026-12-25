@@ -4,7 +4,8 @@ A medieval European 3D action RPG for iOS inspired by *Wuthering Waves* — buil
 
 ## Features
 
-- **Ruined Gothic Cathedral Boss Arena:** Storm-lit sky dome with lightning flashes synced to distant thunder, volumetric god-rays pouring through a broken stained-glass rose window, rain streaks, wet cobblestone reflections, flickering iron braziers, swaying heraldic banners, distant castle spires, and 6 stone grapple pillars.
+- **Oakhaven Village (Starting Area):** Golden-dusk medieval village hub featuring timber-framed cottages with glowing windows and chimneys, a central stone well, market stalls, a shallow brook crossed by a raised arched wooden footbridge, stylized pines, distant **Ruined Cathedral** spires, a **Blacksmith Forge** (opens Armory & Relics), a **Healing Shrine** (full party heal + refills Crimson Vials), a **Training Dummy** (practice combos & earn weapon affinity XP safely), and a glowing **North Gate portal** leading directly to the boss courtyard (with a return portal back!).
+- **Ruined Gothic Cathedral Boss Arena:** Storm-lit sky dome with lightning flashes synced to distant thunder, volumetric god-rays pouring through a broken stained-glass rose window, rain streaks, wet cobblestone reflections, flickering iron braziers, swaying heraldic banners, distant castle spires, raised multi-step altar dais, and 6 stone grapple pillars.
 - **Stylized PBR + Cel-Rim Shaders & Post-FX:** Procedural Damascus steel, hammered dark iron, tarnished gold, carved limestone, wet cobblestone, and stained-glass PBR textures, dual-temperature Fresnel rim lighting, ACES Filmic tone mapping, selective HDR bloom, and dynamic slow-mo / parry chromatic vignette.
 - **Two Swappable Knights & Free Weapon Switching + Affinity Mastery:**
   - **Ser Alden (*Gilded Bastion*)** — starts *Master (85)* in Swords, *Familiar (35)* in Lances.

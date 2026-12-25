@@ -14,6 +14,7 @@ const engine = new GameEngine(viewport, {
   onSnapshot: (snap, mode, lockOn, fps) => hud.updateSnapshot(snap, mode, lockOn, fps),
   onCallout: (text, color) => hud.pushCallout(text, color),
   onSaveChanged: (save) => hud.syncSaveUi(save),
+  onOpenArmory: () => hud.openArmoryPublic(),
 });
 
 hud.attach(engine);

@@ -23,8 +23,11 @@ import {
 } from './storage/saveStore';
 import { AtmosphereSystem } from './world/AtmosphereSystem';
 import { buildCathedralCourtyard, type CathedralSceneHandle } from './world/CathedralBuilder';
+import { buildOakhavenVillage, type VillageSceneHandle } from './world/VillageBuilder';
+import type { ZoneDefinition } from './world/ZoneDefinition';
 import { ZoneManager } from './world/ZoneManager';
 import { CATHEDRAL_COURTYARD_ZONE } from './world/zones/cathedralCourtyard';
+import { OAKHAVEN_VILLAGE_ZONE } from './world/zones/oakhavenVillage';
 
 export type GameMode = 'title' | 'playing' | 'paused' | 'victory' | 'defeat';
 
@@ -32,6 +35,7 @@ export interface HudCallbacks {
   onSnapshot(snap: SimulationSnapshot, mode: GameMode, lockOn: boolean, fps: number): void;
   onCallout(text: string, color: string): void;
   onSaveChanged(save: SaveState): void;
+  onOpenArmory(): void;
 }
 
 export class GameEngine {
@@ -41,7 +45,9 @@ export class GameEngine {
   public readonly sound: SoundEngine;
   public readonly zoneManager: ZoneManager;
   public readonly modelLoader: ModelLoader;
-  private readonly cathedral: CathedralSceneHandle;
+  private cathedral: CathedralSceneHandle | null = null;
+  private village: VillageSceneHandle | null = null;
+  private activeZone: ZoneDefinition;
   private readonly atmosphere: AtmosphereSystem;
   private readonly vfx: VfxSystem;
   private readonly trails: TrailRibbon;
@@ -49,7 +55,7 @@ export class GameEngine {
   private readonly combatCam: CombatCamera;
   private readonly knights: Record<KnightId, KnightRig>;
   private readonly vaelorRig: VaelorRig;
-  private readonly collisionWorld: ZoneCollisionWorld;
+  private collisionWorld: ZoneCollisionWorld;
   private readonly sim: CombatSimulation;
   private save: SaveState;
   private mode: GameMode = 'title';
@@ -76,13 +82,12 @@ export class GameEngine {
     this.sound.setMuted(this.save.muted);
     this.modelLoader = new ModelLoader();
 
-    // Register & load initial open-world-ready zone
+    // Register interconnected zones — Oakhaven Village is the default starting area
     this.zoneManager = new ZoneManager();
+    this.zoneManager.register(OAKHAVEN_VILLAGE_ZONE);
     this.zoneManager.register(CATHEDRAL_COURTYARD_ZONE);
-    const activeZone = this.zoneManager.load(CATHEDRAL_COURTYARD_ZONE.id);
+    this.activeZone = this.zoneManager.load(OAKHAVEN_VILLAGE_ZONE.id);
 
-    this.cathedral = buildCathedralCourtyard(this.textures);
-    this.renderer.scene.add(this.cathedral.group);
     this.atmosphere = new AtmosphereSystem(this.renderer.scene, this.renderer.getQuality());
     this.vfx = new VfxSystem(this.renderer.scene);
     this.trails = new TrailRibbon(this.renderer.scene);
@@ -91,11 +96,12 @@ export class GameEngine {
     this.combatCam = new CombatCamera();
 
     this.collisionWorld = new ZoneCollisionWorld(
-      activeZone.surfaces,
-      activeZone.walls,
-      activeZone.arenaRadius,
+      this.activeZone.surfaces,
+      this.activeZone.walls,
+      this.activeZone.arenaRadius,
+      this.activeZone.wallBoxes,
     );
-    this.sim = new CombatSimulation(this.collisionWorld, activeZone, this.save);
+    this.sim = new CombatSimulation(this.collisionWorld, this.activeZone, this.save);
 
     const aldenDef = getKnightById('alden');
     const isoldeDef = getKnightById('isolde');
@@ -105,10 +111,7 @@ export class GameEngine {
     };
     this.vaelorRig = new VaelorRig(this.textures, this.renderer.scene);
 
-    // Optional pluggable glTF manifest warm-up (zero error when manifest has no models)
-    void this.modelLoader.loadOptionalGlb('alden');
-    void this.modelLoader.loadOptionalGlb('isolde');
-
+    this.mountActiveZoneScene();
     this.positionTitleShowcase();
     this.syncTrailPalette();
 
@@ -118,6 +121,85 @@ export class GameEngine {
     this.callbacks.onSaveChanged(this.save);
     this.callbacks.onSnapshot(this.sim.getSnapshot(), this.mode, this.lockOn, this.currentFps);
     this.rafId = requestAnimationFrame(this.loop);
+  }
+
+  private mountActiveZoneScene(): void {
+    if (this.cathedral) {
+      this.cathedral.group.removeFromParent();
+      this.cathedral.dispose();
+      this.cathedral = null;
+    }
+    if (this.village) {
+      this.village.dispose();
+      this.village = null;
+    }
+
+    const isHub = this.activeZone.zoneMode === 'hub';
+    this.atmosphere.applyBiome(this.activeZone.biome, isHub);
+    this.vaelorRig.root.visible = !isHub;
+    this.vaelorRig.cape.mesh.visible = !isHub;
+
+    if (this.activeZone.id === 'oakhaven_village') {
+      this.village = buildOakhavenVillage(this.textures);
+      this.renderer.scene.add(this.village.group);
+    } else {
+      this.cathedral = buildCathedralCourtyard(this.textures);
+      this.renderer.scene.add(this.cathedral.group);
+    }
+  }
+
+  loadZone(zoneId: string, spawnPos?: { x: number; y: number; z: number }): void {
+    this.persistAffinities();
+    this.activeZone = this.zoneManager.load(zoneId);
+    this.collisionWorld = new ZoneCollisionWorld(
+      this.activeZone.surfaces,
+      this.activeZone.walls,
+      this.activeZone.arenaRadius,
+      this.activeZone.wallBoxes,
+    );
+    this.vfx.clear();
+    this.trails.clear();
+    this.bossTrail.clear();
+    this.mountActiveZoneScene();
+    this.sim.transitionToZone(this.collisionWorld, this.activeZone, spawnPos);
+    const snap = this.sim.getSnapshot();
+    if (this.activeZone.zoneMode === 'hub') {
+      this.combatCam.yaw = 0; // Face north toward Cathedral Gate
+      this.combatCam.pitch = 0.25;
+      this.callbacks.onCallout('OAKHAVEN VILLAGE', '#ffd985');
+    } else {
+      this.combatCam.reset(snap.player.x, snap.player.z, snap.boss.x, snap.boss.z);
+      this.callbacks.onCallout('RUINED CATHEDRAL', '#9dc9ff');
+    }
+    this.knights[snap.activeKnightId].cape.reset(
+      new THREE.Vector3(snap.player.x, snap.player.y + 1.5, snap.player.z),
+      new THREE.Vector3(0, 0, 1),
+    );
+    this.mode = 'playing';
+    this.callbacks.onSnapshot(snap, this.mode, this.lockOn, this.currentFps);
+  }
+
+  triggerInteractOrPortal(): void {
+    const snap = this.sim.getSnapshot();
+    if (snap.nearbyInteractable?.kind === 'armory') {
+      this.mode = 'paused';
+      this.callbacks.onSnapshot(snap, this.mode, this.lockOn, this.currentFps);
+      this.callbacks.onOpenArmory();
+      return;
+    }
+    if (snap.nearbyInteractable?.kind === 'shrine') {
+      const events = this.sim.interactAtCurrentPoint();
+      this.processEvents(events);
+      this.callbacks.onCallout('SHRINE RESTORED · VIALS FULL', '#78f5b2');
+      this.callbacks.onSnapshot(this.sim.getSnapshot(), this.mode, this.lockOn, this.currentFps);
+      return;
+    }
+    if (snap.nearbyPortal) {
+      const portalDef = this.activeZone.portals.find((p) => p.id === snap.nearbyPortal?.id);
+      if (portalDef) {
+        this.loadZone(portalDef.targetZoneId, portalDef.spawnPosition);
+      }
+    }
   }
 
   private handleResize = (): void => {
@@ -138,14 +220,23 @@ export class GameEngine {
   private positionTitleShowcase(): void {
     this.knights.alden.setVisible(true);
     this.knights.isolde.setVisible(true);
-    this.knights.alden.root.position.set(-2.1, 0, 5.2);
-    this.knights.alden.root.rotation.y = Math.PI - 0.16;
-    this.knights.isolde.root.position.set(2.2, 0, 5.8);
-    this.knights.isolde.root.rotation.y = Math.PI + 0.18;
-    this.knights.alden.cape.reset(new THREE.Vector3(-2.1, 1.6, 5.0), new THREE.Vector3(0, 0, 1));
-    this.knights.isolde.cape.reset(new THREE.Vector3(2.2, 1.6, 5.6), new THREE.Vector3(0, 0, 1));
-    this.vaelorRig.root.position.set(0, 0, -5.8);
-    this.vaelorRig.root.rotation.y = 0;
+    if (this.activeZone.zoneMode === 'hub') {
+      this.knights.alden.root.position.set(-1.9, 0, 11.4);
+      this.knights.alden.root.rotation.y = Math.PI - 0.14;
+      this.knights.isolde.root.position.set(1.9, 0, 12.0);
+      this.knights.isolde.root.rotation.y = Math.PI + 0.16;
+      this.knights.alden.cape.reset(new THREE.Vector3(-1.9, 1.6, 11.1), new THREE.Vector3(0, 0, 1));
+      this.knights.isolde.cape.reset(new THREE.Vector3(1.9, 1.6, 11.7), new THREE.Vector3(0, 0, 1));
+    } else {
+      this.knights.alden.root.position.set(-2.1, 0, 5.2);
+      this.knights.alden.root.rotation.y = Math.PI - 0.16;
+      this.knights.isolde.root.position.set(2.2, 0, 5.8);
+      this.knights.isolde.root.rotation.y = Math.PI + 0.18;
+      this.knights.alden.cape.reset(new THREE.Vector3(-2.1, 1.6, 5.0), new THREE.Vector3(0, 0, 1));
+      this.knights.isolde.cape.reset(new THREE.Vector3(2.2, 1.6, 5.6), new THREE.Vector3(0, 0, 1));
+      this.vaelorRig.root.position.set(0, 0, -5.8);
+      this.vaelorRig.root.rotation.y = 0;
+    }
   }
 
   private syncTrailPalette(): void {
@@ -165,7 +256,12 @@ export class GameEngine {
     this.trails.clear();
     this.bossTrail.clear();
     const snap = this.sim.getSnapshot();
-    this.combatCam.reset(snap.player.x, snap.player.z, snap.boss.x, snap.boss.z);
+    if (this.activeZone.zoneMode === 'hub') {
+      this.combatCam.yaw = 0;
+      this.combatCam.pitch = 0.25;
+    } else {
+      this.combatCam.reset(snap.player.x, snap.player.z, snap.boss.x, snap.boss.z);
+    }
     for (const k of KNIGHT_ROSTER) {
       this.knights[k.id].setVisible(k.id === snap.activeKnightId);
     }
@@ -259,6 +355,10 @@ export class GameEngine {
       }
     }
 
+    if (this.mode === 'playing' && this.input.consumeInteract()) {
+      this.triggerInteractOrPortal();
+    }
+
     if (this.input.consumeLockToggle()) {
       this.lockOn = !this.lockOn;
     }
@@ -268,23 +368,29 @@ export class GameEngine {
       this.combatCam.addOrbitDelta(orbit.dx, orbit.dy);
     }
 
-    // Flickering cathedral braziers + swaying banners
-    for (let i = 0; i < this.cathedral.brazierLights.length; i++) {
-      const flick = Math.sin(this.elapsed * 9.3 + i * 2.1) * 2.2 + Math.cos(this.elapsed * 14.7 + i) * 1.1;
-      this.cathedral.brazierLights[i].intensity = 13.5 + flick;
+    // Update active environment animations
+    if (this.village) {
+      this.village.update(rawDt, this.elapsed);
     }
-    for (let i = 0; i < this.cathedral.brazierFlames.length; i++) {
-      const f = this.cathedral.brazierFlames[i];
-      const sc = 0.92 + Math.sin(this.elapsed * 12 + i * 1.7) * 0.14;
-      f.scale.set(sc, 0.95 + Math.cos(this.elapsed * 16 + i) * 0.22, sc);
-    }
-    for (let i = 0; i < this.cathedral.bannerMeshes.length; i++) {
-      const b = this.cathedral.bannerMeshes[i];
-      b.rotation.z = Math.sin(this.elapsed * 1.8 + i * 1.2) * 0.08;
+    if (this.cathedral) {
+      for (let i = 0; i < this.cathedral.brazierLights.length; i++) {
+        const flick = Math.sin(this.elapsed * 9.3 + i * 2.1) * 2.2 + Math.cos(this.elapsed * 14.7 + i) * 1.1;
+        this.cathedral.brazierLights[i].intensity = 13.5 + flick;
+      }
+      for (let i = 0; i < this.cathedral.brazierFlames.length; i++) {
+        const f = this.cathedral.brazierFlames[i];
+        const sc = 0.92 + Math.sin(this.elapsed * 12 + i * 1.7) * 0.14;
+        f.scale.set(sc, 0.95 + Math.cos(this.elapsed * 16 + i) * 0.22, sc);
+      }
+      for (let i = 0; i < this.cathedral.bannerMeshes.length; i++) {
+        const b = this.cathedral.bannerMeshes[i];
+        b.rotation.z = Math.sin(this.elapsed * 1.8 + i * 1.2) * 0.08;
+      }
     }
 
     const snap = this.sim.getSnapshot();
-    const phase2Intensity = snap.boss.phase === 2 ? 1.0 : 0.0;
+    const isHub = this.activeZone.zoneMode === 'hub';
+    const phase2Intensity = !isHub && snap.boss.phase === 2 ? 1.0 : 0.0;
     const thunder = this.atmosphere.update(rawDt, this.elapsed, phase2Intensity);
     if (thunder && this.mode !== 'paused') {
       this.sound.playThunder();
@@ -293,9 +399,11 @@ export class GameEngine {
     if (this.mode === 'title') {
       this.knights.alden.update(rawDt, this.elapsed, 'idle', getWeaponById(this.save.loadout.alden).family, 0, 1, 0, 0, false);
       this.knights.isolde.update(rawDt, this.elapsed, 'idle', getWeaponById(this.save.loadout.isolde).family, 0, 1, 0, 0, false);
-      this.vaelorRig.update(rawDt, this.elapsed, { ...snap.boss, x: 0, y: 0, z: -5.8, facing: 0, parryActive: false }, this.renderer.camera.position);
-      this.combatCam.updateTitleCamera(this.renderer.camera, this.elapsed);
-      this.renderer.setAtmosphereEffects(0.38, 0, 0);
+      if (!isHub) {
+        this.vaelorRig.update(rawDt, this.elapsed, { ...snap.boss, x: 0, y: 0, z: -5.8, facing: 0, parryActive: false }, this.renderer.camera.position);
+      }
+      this.combatCam.updateTitleCamera(this.renderer.camera, this.elapsed, isHub);
+      this.renderer.setAtmosphereEffects(isHub ? 0.24 : 0.38, 0, 0);
       this.renderer.render();
       return;
     }
@@ -304,7 +412,7 @@ export class GameEngine {
       this.accumulator += rawDt;
       const fixedDt = 1 / 60;
       const allEvents: SimEvent[] = [];
-        while (this.accumulator >= fixedDt) {
+      while (this.accumulator >= fixedDt) {
         const combatInput = this.input.consumeCombatInput(this.combatCam.yaw);
         const events = this.sim.step(fixedDt, combatInput);
         allEvents.push(...events);
@@ -314,8 +422,8 @@ export class GameEngine {
     }
 
     const liveSnap = this.sim.getSnapshot();
+    const liveIsHub = liveSnap.zoneMode === 'hub';
 
-    // Update knight rigs
     for (const k of KNIGHT_ROSTER) {
       this.knights[k.id].setVisible(k.id === liveSnap.activeKnightId);
     }
@@ -345,18 +453,22 @@ export class GameEngine {
     const wHandle = activeRig.getWeaponHandle();
     this.trails.update(rawDt, wHandle.hiltSocket, wHandle.tipSocket, emitTrail && this.mode === 'playing');
 
-    this.vaelorRig.update(
-      this.mode === 'paused' ? 0 : rawDt * liveSnap.worldTimeScale,
-      this.elapsed,
-      liveSnap.boss,
-      this.renderer.camera.position,
-    );
-    this.bossTrail.update(
-      rawDt,
-      this.vaelorRig.swordHiltSocket,
-      this.vaelorRig.swordTipSocket,
-      liveSnap.boss.attackState === 'active' && this.mode === 'playing',
-    );
+    if (!liveIsHub) {
+      this.vaelorRig.update(
+        this.mode === 'paused' ? 0 : rawDt * liveSnap.worldTimeScale,
+        this.elapsed,
+        liveSnap.boss,
+        this.renderer.camera.position,
+      );
+      this.bossTrail.update(
+        rawDt,
+        this.vaelorRig.swordHiltSocket,
+        this.vaelorRig.swordTipSocket,
+        liveSnap.boss.attackState === 'active' && this.mode === 'playing',
+      );
+    } else {
+      this.bossTrail.clear();
+    }
 
     this.vfx.syncShockwaves(liveSnap.shockwaves);
     this.vfx.syncFlameWaves(liveSnap.flameWaves);
@@ -371,15 +483,15 @@ export class GameEngine {
       liveSnap.boss.x,
       liveSnap.boss.y,
       liveSnap.boss.z,
-      this.lockOn,
+      !liveIsHub && this.lockOn,
       liveSnap.player.action === 'burst',
-      CATHEDRAL_COURTYARD_ZONE.arenaRadius,
+      this.activeZone.arenaRadius,
       liveSnap.slowMoTimer > 0,
     );
 
     this.chromaticPulse = Math.max(0, this.chromaticPulse - rawDt * 2.8);
     const slowMoFx = liveSnap.slowMoTimer > 0 ? Math.min(1, liveSnap.slowMoTimer * 3) : 0;
-    const vig = liveSnap.player.action === 'burst' ? 0.56 : 0.34 + slowMoFx * 0.22;
+    const vig = liveSnap.player.action === 'burst' ? 0.56 : (liveIsHub ? 0.22 : 0.34) + slowMoFx * 0.22;
     this.renderer.setAtmosphereEffects(vig, slowMoFx, this.chromaticPulse);
 
     if (liveSnap.outcome === 'victory' && this.mode === 'playing') {
@@ -406,14 +518,19 @@ export class GameEngine {
 
   private processEvents(events: SimEvent[]): void {
     for (const ev of events) {
-      if (ev.type === 'hit') {
+      if (ev.type === 'portal') {
+        this.loadZone(ev.portal.targetZoneId, ev.portal.spawnPosition);
+        return;
+      } else if (ev.type === 'hit') {
         this.sound.playHit(!!ev.heavy);
         this.vfx.spawnSparks(ev.x, ev.y, ev.z, ev.heavy ? '#ffd97a' : '#fff0c4', ev.heavy ? 18 : 10, ev.heavy ? 13 : 9);
         this.combatCam.addShake(ev.heavy ? 0.42 : 0.16);
+        if (this.village) this.village.triggerDummyHit();
       } else if (ev.type === 'glance') {
         this.sound.playGlance();
         this.vfx.spawnSparks(ev.x, ev.y, ev.z, '#a8b8d0', 8, 7);
         this.callbacks.onCallout(`GLANCE ${ev.damage}`, '#b8c8df');
+        if (this.village) this.village.triggerDummyHit();
       } else if (ev.type === 'parry') {
         this.sound.playParry();
         this.vfx.spawnSparks(ev.x, ev.y, ev.z, '#ffe46e', 28, 16);
@@ -513,7 +630,8 @@ export class GameEngine {
     this.knights.isolde.dispose();
     this.vaelorRig.dispose();
     this.atmosphere.dispose();
-    this.cathedral.dispose();
+    this.cathedral?.dispose();
+    this.village?.dispose();
     this.textures.dispose();
     this.zoneManager.disposeActive();
     this.renderer.dispose();

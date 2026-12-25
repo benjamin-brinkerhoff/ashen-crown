@@ -29,13 +29,17 @@ export class CombatCamera {
     this.fovKick = Math.max(this.fovKick, amount);
   }
 
-  updateTitleCamera(camera: THREE.PerspectiveCamera, elapsed: number): void {
-    const sway = Math.sin(elapsed * 0.22) * 0.28;
-    const targetPos = new THREE.Vector3(Math.sin(sway) * 7.8, 3.0 + Math.sin(elapsed * 0.4) * 0.2, 13.8);
-    const targetLook = new THREE.Vector3(0, 2.35, -3.5);
+  updateTitleCamera(camera: THREE.PerspectiveCamera, elapsed: number, isVillage = true): void {
+    const sway = Math.sin(elapsed * 0.2) * 0.3;
+    const targetPos = isVillage
+      ? new THREE.Vector3(Math.sin(sway) * 4.2, 2.8 + Math.sin(elapsed * 0.38) * 0.16, 17.8)
+      : new THREE.Vector3(Math.sin(sway) * 7.8, 3.0 + Math.sin(elapsed * 0.4) * 0.2, 13.8);
+    const targetLook = isVillage
+      ? new THREE.Vector3(0, 2.25, 2.0)
+      : new THREE.Vector3(0, 2.35, -3.5);
     camera.position.lerp(targetPos, 0.08);
     camera.lookAt(targetLook);
-    camera.fov = THREE.MathUtils.lerp(camera.fov, 52, 0.08);
+    camera.fov = THREE.MathUtils.lerp(camera.fov, 54, 0.08);
     camera.updateProjectionMatrix();
   }
 

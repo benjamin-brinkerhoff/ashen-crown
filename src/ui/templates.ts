@@ -13,7 +13,7 @@ export function buildAppMarkup(): string {
           </svg>
         </div>
         <h1 class="game-title">ASHEN CROWN</h1>
-        <p class="game-subtitle">Sanctum of the Ruined Cathedral</p>
+        <p class="game-subtitle">Oakhaven Village · Road to the Ashen Cathedral</p>
         <div class="title-actions">
           <button id="btn-play" class="btn-primary">ENTER</button>
           <button id="btn-title-armory" class="btn-secondary">ARMORY</button>
@@ -28,8 +28,19 @@ export function buildAppMarkup(): string {
 
     <!-- IN-GAME HUD -->
     <section id="hud" class="hud hidden" aria-live="off">
-      <!-- Top-Center Boss Bar -->
-      <div class="boss-hud">
+      <!-- Zone Location Banner -->
+      <div id="zone-banner" class="zone-banner">
+        <span id="zone-banner-name">OAKHAVEN VILLAGE</span>
+        <small id="zone-banner-sub">Follow the North Gate to the Cathedral</small>
+      </div>
+
+      <!-- Contextual Interact / Travel Prompt -->
+      <button id="interact-prompt" class="interact-prompt hidden ui-interactive">
+        <span id="interact-text">Interact</span>
+      </button>
+
+      <!-- Top-Center Boss Bar (hidden in peaceful village hub) -->
+      <div id="boss-hud" class="boss-hud">
         <div class="boss-header">
           <span class="boss-name">VAELOR, THE ASHEN TEMPLAR</span>
           <span id="boss-phase-tag" class="boss-phase">I</span>
@@ -118,7 +129,7 @@ export function buildAppMarkup(): string {
           <span class="d-chip d-vial" id="d-vial">H · VIAL <strong>3</strong></span>
         </div>
         <div class="desktop-hints">
-          WASD Move · Space Jump · Shift Dodge · LMB/J Atk · RMB/K Heavy/Plunge · R Hook · 1/2 Swap · Esc Menu
+          WASD Move · Space Jump · Shift Dodge · LMB/J Atk · RMB/K Heavy/Plunge · F Interact · R Hook · 1/2 Swap · Esc Menu
         </div>
       </div>
     </section>
@@ -145,7 +156,9 @@ export function buildAppMarkup(): string {
         <div class="pause-actions">
           <button id="btn-resume" class="btn-primary">RESUME</button>
           <button id="btn-pause-armory" class="btn-secondary">ARMORY &amp; RELICS</button>
-          <button id="btn-restart" class="btn-secondary">RESTART DUEL</button>
+          <button id="btn-travel-village" class="btn-secondary">OAKHAVEN VILLAGE</button>
+          <button id="btn-travel-cathedral" class="btn-secondary">CATHEDRAL BOSS</button>
+          <button id="btn-restart" class="btn-ghost">RESET ZONE</button>
           <button id="btn-title" class="btn-ghost">RETURN TO TITLE</button>
         </div>
         <div class="setting-row">
@@ -179,6 +192,7 @@ export function buildAppMarkup(): string {
         <div id="outcome-stats" class="outcome-stats"></div>
         <div class="title-actions">
           <button id="btn-rematch" class="btn-primary">REMATCH</button>
+          <button id="btn-outcome-village" class="btn-secondary">VILLAGE</button>
           <button id="btn-outcome-armory" class="btn-secondary">ARMORY</button>
           <button id="btn-outcome-title" class="btn-ghost">TITLE</button>
         </div>

@@ -342,6 +342,31 @@ export function buildCathedralCourtyard(textures: TextureLibrary): CathedralScen
     group.add(roof);
   }
 
+  // South return portal arch leading back to Oakhaven Village (z = 20.0)
+  const returnVeil = new THREE.Mesh(
+    track(new THREE.PlaneGeometry(4.4, 5.2)),
+    track(
+      new THREE.MeshBasicMaterial({
+        color: '#ffca78',
+        transparent: true,
+        opacity: 0.34,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    ),
+  );
+  returnVeil.position.set(0, 2.7, 20.0);
+  group.add(returnVeil);
+
+  const returnRing = new THREE.Mesh(
+    track(new THREE.RingGeometry(2.1, 2.55, 28)),
+    track(createEmissiveGlowMaterial('#ffca78', 1.85, 0.85)),
+  );
+  returnRing.rotation.x = -Math.PI / 2;
+  returnRing.position.set(0, 0.04, 20.0);
+  group.add(returnRing);
+
   return {
     group,
     brazierLights,

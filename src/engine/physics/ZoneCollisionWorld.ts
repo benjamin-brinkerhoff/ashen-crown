@@ -18,11 +18,22 @@ export interface WallCylinder {
   readonly maxY: number;
 }
 
+export interface WallBox {
+  readonly id: string;
+  readonly x: number;
+  readonly z: number;
+  readonly halfW: number;
+  readonly halfD: number;
+  readonly minY: number;
+  readonly maxY: number;
+}
+
 export class ZoneCollisionWorld {
   constructor(
     private readonly surfaces: readonly WalkableSurface[],
     private readonly walls: readonly WallCylinder[],
     public readonly arenaRadius: number,
+    private readonly wallBoxes: readonly WallBox[] = [],
   ) {}
 
   /**
@@ -76,6 +87,23 @@ export class ZoneCollisionWorld {
           cz = wall.z + dz * push;
         } else {
           cx = wall.x + minDist;
+        }
+      }
+    }
+
+    for (const box of this.wallBoxes) {
+      if (y < box.minY - 0.1 || y > box.maxY) continue;
+      const hw = box.halfW + entityRadius;
+      const hd = box.halfD + entityRadius;
+      const dx = cx - box.x;
+      const dz = cz - box.z;
+      if (Math.abs(dx) < hw && Math.abs(dz) < hd) {
+        const penX = hw - Math.abs(dx);
+        const penZ = hd - Math.abs(dz);
+        if (penX < penZ) {
+          cx = box.x + (dx >= 0 ? hw : -hw);
+        } else {
+          cz = box.z + (dz >= 0 ? hd : -hd);
         }
       }
     }

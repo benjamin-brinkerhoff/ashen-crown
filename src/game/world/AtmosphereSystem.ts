@@ -4,6 +4,10 @@ import type { QualityConfig } from '../../engine/render/quality';
 export class AtmosphereSystem {
   public readonly group = new THREE.Group();
   private readonly skyMaterial: THREE.ShaderMaterial;
+  private readonly sceneRef: THREE.Scene;
+  private readonly hemiLight: THREE.HemisphereLight;
+  private hasRain = true;
+  private isHubMode = false;
   private readonly skyDome: THREE.Mesh;
   private readonly godRayMats: THREE.MeshBasicMaterial[] = [];
   private readonly moonLight: THREE.DirectionalLight;
@@ -19,6 +23,7 @@ export class AtmosphereSystem {
   private maxEmbers: number;
 
   constructor(scene: THREE.Scene, config: QualityConfig) {
+    this.sceneRef = scene;
     this.maxRain = config.rainCount;
     this.maxEmbers = config.emberCount;
 
@@ -33,6 +38,8 @@ export class AtmosphereSystem {
         uTime: { value: 0 },
         uLightning: { value: 0 },
         uPhase2: { value: 0 },
+        uZenith: { value: new THREE.Color('#081021') },
+        uHorizon: { value: new THREE.Color('#213657') },
         uMoonDir: { value: new THREE.Vector3(0.08, 0.48, -0.87).normalize() },
       },
       vertexShader: /* glsl */ `
@@ -47,6 +54,8 @@ export class AtmosphereSystem {
         uniform float uTime;
         uniform float uLightning;
         uniform float uPhase2;
+        uniform vec3 uZenith;
+        uniform vec3 uHorizon;
         uniform vec3 uMoonDir;
         varying vec3 vWorldDir;
 
@@ -66,8 +75,8 @@ export class AtmosphereSystem {
         void main() {
           vec3 dir = normalize(vWorldDir);
           float h = clamp(dir.y, 0.0, 1.0);
-          vec3 zenith = mix(vec3(0.03, 0.06, 0.13), vec3(0.11, 0.04, 0.06), uPhase2 * 0.65);
-          vec3 horizon = mix(vec3(0.13, 0.21, 0.34), vec3(0.32, 0.14, 0.09), uPhase2 * 0.65);
+          vec3 zenith = mix(uZenith, vec3(0.11, 0.04, 0.06), uPhase2 * 0.65);
+          vec3 horizon = mix(uHorizon, vec3(0.32, 0.14, 0.09), uPhase2 * 0.65);
           vec3 col = mix(horizon, zenith, pow(h, 0.6));
 
           // Layered storm clouds
@@ -93,8 +102,8 @@ export class AtmosphereSystem {
     this.group.add(this.skyDome);
 
     // Three-point dramatic medieval lighting
-    const hemi = new THREE.HemisphereLight('#7fa4e0', '#3f2419', 0.78);
-    this.group.add(hemi);
+    this.hemiLight = new THREE.HemisphereLight('#7fa4e0', '#3f2419', 0.78);
+    this.group.add(this.hemiLight);
 
     this.moonLight = new THREE.DirectionalLight('#b9d7ff', 2.45);
     this.moonLight.position.set(14, 34, -20);
@@ -194,6 +203,33 @@ export class AtmosphereSystem {
     scene.add(this.group);
   }
 
+  applyBiome(biome: {
+    skyTop: string;
+    skyHorizon: string;
+    fogColor: string;
+    fogDensity: number;
+    moonColor: string;
+    moonIntensity: number;
+    ambientColor: string;
+    ambientIntensity: number;
+    emberColor: string;
+    hasRain: boolean;
+  }, isHub: boolean): void {
+    this.hasRain = biome.hasRain;
+    this.isHubMode = isHub;
+    this.rainLines.visible = biome.hasRain;
+    for (const r of this.godRays) r.visible = !isHub;
+    this.skyMaterial.uniforms.uZenith.value.set(biome.skyTop);
+    this.skyMaterial.uniforms.uHorizon.value.set(biome.skyHorizon);
+    this.sceneRef.fog = new THREE.FogExp2(biome.fogColor, biome.fogDensity);
+    this.sceneRef.background = new THREE.Color(biome.skyTop);
+    this.moonLight.color.set(biome.moonColor);
+    this.moonLight.intensity = biome.moonIntensity;
+    this.hemiLight.color.set(biome.ambientColor);
+    this.hemiLight.intensity = biome.ambientIntensity;
+    (this.emberPoints.material as THREE.PointsMaterial).color.set(biome.emberColor);
+  }
+
   applyQuality(config: QualityConfig): void {
     this.maxRain = config.rainCount;
     this.maxEmbers = config.emberCount;
@@ -216,14 +252,14 @@ export class AtmosphereSystem {
 
     let thunderTriggered = 0;
     this.lightningCooldown -= dt;
-    if (forceLightning || this.lightningCooldown <= 0) {
+    if (forceLightning || (!this.isHubMode && this.lightningCooldown <= 0)) {
       this.lightningIntensity = 1.0;
       this.lightningCooldown = phase2Intensity > 0.5 ? 4.5 + Math.random() * 5 : 9 + Math.random() * 10;
       thunderTriggered = 1;
     }
     this.lightningIntensity = Math.max(0, this.lightningIntensity - dt * 2.4);
     this.skyMaterial.uniforms.uLightning.value = this.lightningIntensity;
-    this.moonLight.intensity = 2.45 + this.lightningIntensity * 2.2;
+    if (!this.isHubMode) this.moonLight.intensity = 2.45 + this.lightningIntensity * 2.2;
 
     // Gentle god-ray shimmer
     for (let i = 0; i < this.godRays.length; i++) {
@@ -232,6 +268,7 @@ export class AtmosphereSystem {
     }
 
     // Update falling rain
+    if (this.hasRain) {
     const rPos = this.rainPositions;
     for (let i = 0; i < this.maxRain; i++) {
       const idx = i * 6;
@@ -250,6 +287,7 @@ export class AtmosphereSystem {
       rPos[idx + 5] = rPos[idx + 2] + 0.04;
     }
     (this.rainLines.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
+    }
 
     // Update rising embers
     const ePos = this.emberPositions;

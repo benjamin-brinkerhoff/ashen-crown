@@ -95,6 +95,9 @@ export class CombatSimulation {
   private grappleTarget: { x: number; y: number; z: number; isBoss: boolean } | null = null;
   private drinkApplied = false;
   private airAttacksUsed = 0;
+  private portalCooldown = 1.2;
+  private nearbyInteractable: SimulationSnapshot['nearbyInteractable'] = null;
+  private nearbyPortal: SimulationSnapshot['nearbyPortal'] = null;
   private dodgeCounterTimer = 0;
   private shockwaves: ShockwaveRing[] = [];
   private flameWaves: FlameWaveProjectile[] = [];
@@ -102,8 +105,8 @@ export class CombatSimulation {
   private testRingSeq = 500;
 
   constructor(
-    private readonly world: ZoneCollisionWorld,
-    private readonly zone: ZoneDefinition,
+    private world: ZoneCollisionWorld,
+    private zone: ZoneDefinition,
     saveState: SaveState,
     private readonly rng: () => number = Math.random,
   ) {
@@ -201,11 +204,80 @@ export class CombatSimulation {
     this.grappleTarget = null;
     this.drinkApplied = false;
     this.airAttacksUsed = 0;
+    this.portalCooldown = 1.2;
+    this.nearbyInteractable = null;
+    this.nearbyPortal = null;
     this.dodgeCounterTimer = 0;
     this.shockwaves = [];
     this.flameWaves = [];
     this.boss.reset(this.zone.bossSpawn.x, this.zone.bossSpawn.z);
     this.stats = this.createFreshStats();
+  }
+
+  transitionToZone(
+    world: ZoneCollisionWorld,
+    zone: ZoneDefinition,
+    spawnPos?: { x: number; y: number; z: number },
+  ): void {
+    this.world = world;
+    this.zone = zone;
+    this.outcome = 'playing';
+    const sp = spawnPos ?? zone.playerSpawn;
+    this.px = sp.x;
+    this.py = sp.y;
+    this.pz = sp.z;
+    this.vx = 0;
+    this.vy = 0;
+    this.vz = 0;
+    this.grounded = true;
+    this.action = 'idle';
+    this.actionTime = 0;
+    this.actionDuration = 0;
+    this.currentAttackSpec = null;
+    this.attackHitApplied = false;
+    this.grappleTarget = null;
+    this.hitstopTimer = 0;
+    this.slowMoTimer = 0;
+    this.airAttacksUsed = 0;
+    this.portalCooldown = 1.5;
+    this.shockwaves = [];
+    this.flameWaves = [];
+    this.nearbyInteractable = null;
+    this.nearbyPortal = null;
+    if (zone.zoneMode === 'boss') {
+      this.boss.reset(zone.bossSpawn.x, zone.bossSpawn.z);
+      this.facing = Math.atan2(zone.bossSpawn.x - this.px, zone.bossSpawn.z - this.pz);
+      this.stats = this.createFreshStats();
+    } else {
+      this.boss.reset(zone.bossSpawn.x, zone.bossSpawn.z);
+      this.facing = Math.PI; // Face north toward Cathedral Gate
+    }
+  }
+
+  interactAtCurrentPoint(): SimEvent[] {
+    const events: SimEvent[] = [];
+    const target = this.nearbyInteractable;
+    if (!target) return events;
+    if (target.kind === 'shrine') {
+      this.vialsRemaining = getMaxVials(this.equippedArtifact);
+      let healedTotal = 0;
+      for (const k of KNIGHT_ROSTER) {
+        const ks = this.party[k.id];
+        const delta = ks.maxHp - ks.hp;
+        if (delta > 0) healedTotal += delta;
+        ks.hp = ks.maxHp;
+        ks.ko = false;
+      }
+      events.push({
+        type: 'heal',
+        amount: Math.round(healedTotal || this.party[this.activeKnightId].maxHp * 0.2),
+        source: 'artifact',
+        x: this.px,
+        y: this.py + 1.0,
+        z: this.pz,
+      });
+    }
+    return events;
   }
 
   setLoadout(knightId: KnightId, weaponId: string): void {
@@ -360,6 +432,7 @@ export class CombatSimulation {
     if (this.comboResetTimer === 0) this.comboStep = 0;
     this.invulnTimer = Math.max(0, this.invulnTimer - dt);
     this.dodgeTimer = Math.max(0, this.dodgeTimer - dt);
+    this.portalCooldown = Math.max(0, this.portalCooldown - dt);
 
     // Queue inputs into buffers so button presses feel super responsive
     if (input.jumpPressed) this.jumpBufferTimer = JUMP_BUFFER_WINDOW;
@@ -520,21 +593,65 @@ export class CombatSimulation {
     // Resolve player offensive hits (attacks, heavy, skill, burst, intro)
     this.resolvePlayerAttacks(activeKnight, weapon, events);
 
-    // Step boss AI scaled by slow-mo
+    // Step boss AI only in boss zones (peaceful hub keeps player safe)
     const worldDt = dt * this.getWorldTimeScale();
-    const bossOut = this.boss.update(worldDt, this.px, this.pz, (x, y, z) =>
-      this.world.clampToArena(x, y, z, 1.35),
-    );
-    if (this.boss.currentAttack !== 'meteor_leap') {
-      const bg = this.world.sampleGround(this.boss.x, this.boss.y, this.boss.z, 1.4);
-      this.boss.y = bg.y;
+    if (this.zone.zoneMode === 'boss') {
+      const bossOut = this.boss.update(worldDt, this.px, this.pz, (x, y, z) =>
+        this.world.clampToArena(x, y, z, 1.35),
+      );
+      if (this.boss.currentAttack !== 'meteor_leap') {
+        const bg = this.world.sampleGround(this.boss.x, this.boss.y, this.boss.z, 1.4);
+        this.boss.y = bg.y;
+      }
+      events.push(...bossOut.events);
+      this.shockwaves.push(...bossOut.shockwaves);
+      this.flameWaves.push(...bossOut.flameWaves);
     }
-    events.push(...bossOut.events);
-    this.shockwaves.push(...bossOut.shockwaves);
-    this.flameWaves.push(...bossOut.flameWaves);
+
+    // Track nearest hub interactable (Forge Armory / Shrine / Dummy)
+    this.nearbyInteractable = null;
+    if (this.zone.interactables) {
+      let bestDist = Infinity;
+      for (const item of this.zone.interactables) {
+        const d = Math.hypot(this.px - item.x, this.pz - item.z);
+        if (d <= item.radius && d < bestDist) {
+          bestDist = d;
+          this.nearbyInteractable = {
+            id: item.id,
+            kind: item.kind,
+            label: item.label,
+            x: item.x,
+            y: item.y,
+            z: item.z,
+          };
+        }
+      }
+    }
+
+    // Check zone portals
+    this.nearbyPortal = null;
+    for (const portal of this.zone.portals) {
+      const d = Math.hypot(this.px - portal.position.x, this.pz - portal.position.z);
+      if (d <= portal.radius + 2.2) {
+        this.nearbyPortal = { id: portal.id, targetZoneId: portal.targetZoneId, label: portal.label };
+      }
+      if (d <= portal.radius && this.portalCooldown <= 0) {
+        this.portalCooldown = 1.5;
+        events.push({
+          type: 'portal',
+          portal: {
+            id: portal.id,
+            targetZoneId: portal.targetZoneId,
+            label: portal.label,
+            spawnPosition: { ...portal.spawnPosition },
+          },
+        });
+        break;
+      }
+    }
 
     // Boss melee strike hit check
-    if (this.boss.attackState === 'active' && !this.boss.hitThisSwing) {
+    if (this.zone.zoneMode === 'boss' && this.boss.attackState === 'active' && !this.boss.hitThisSwing) {
       const distToBoss = Math.hypot(this.px - this.boss.x, this.pz - this.boss.z);
       if (distToBoss <= this.boss.activeStrikeRange && this.py < 2.2) {
         if (this.invulnTimer <= 0) {
@@ -580,7 +697,7 @@ export class CombatSimulation {
     }
 
     // Victory affinity reward
-    if (this.boss.hp <= 0 && this.outcome === 'playing') {
+    if (this.zone.zoneMode === 'boss' && this.boss.hp <= 0 && this.outcome === 'playing') {
       this.outcome = 'victory';
       events.push(...this.grantAffinityXp(activeKnight.id, weapon.family, 95));
       events.push({ type: 'victory' });
@@ -658,7 +775,7 @@ export class CombatSimulation {
   private startGrapple(events: SimEvent[]): void {
     const bossDist = Math.hypot(this.boss.x - this.px, this.boss.z - this.pz);
     let chosen: { x: number; y: number; z: number; isBoss: boolean } | null = null;
-    if (bossDist > 5.5 && bossDist < 22) {
+    if (this.zone.zoneMode === 'boss' && bossDist > 5.5 && bossDist < 22) {
       chosen = { x: this.boss.x, y: this.boss.y + 1.6, z: this.boss.z, isBoss: true };
     } else {
       let bestDist = Infinity;
@@ -909,6 +1026,38 @@ export class CombatSimulation {
 
     if (!active) return;
 
+    if (this.zone.zoneMode === 'hub') {
+      const dummy = this.zone.interactables?.find((i) => i.kind === 'dummy');
+      if (!dummy) return;
+      const ddx = dummy.x - this.px;
+      const ddz = dummy.z - this.pz;
+      if (Math.hypot(ddx, ddz) > range + 1.1) return;
+      if (this.action !== 'burst' && this.action !== 'intro' && this.currentAttackSpec) {
+        const ang = Math.atan2(ddx, ddz);
+        const diff = Math.abs(((ang - this.facing + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+        if (diff > this.currentAttackSpec.arcRadians * 0.6) return;
+      }
+      this.attackHitApplied = true;
+      const aff = this.affinities[activeKnight.id][weapon.family];
+      const missChance = this.action === 'burst' ? 0 : getAffinityMissChance(aff.level);
+      if (missChance > 0 && this.rng() < missChance) {
+        const chip = Math.round(weapon.baseAttack * baseMult * 0.18);
+        this.stats.glances += 1;
+        this.hitstopTimer = 0.02;
+        events.push({ type: 'glance', damage: chip, x: dummy.x, y: dummy.y + 1.5, z: dummy.z });
+        events.push(...this.grantAffinityXp(activeKnight.id, weapon.family, Math.round(xpGain * 0.4)));
+        return;
+      }
+      const dmg = Math.round(weapon.baseAttack * baseMult * getAffinityDamageMultiplier(aff.level));
+      this.hitstopTimer = hitstop;
+      activeKnight.concertoGauge = Math.min(100, activeKnight.concertoGauge + concertoGain);
+      activeKnight.burstGauge = Math.min(100, activeKnight.burstGauge + burstGain);
+      this.registerComboHit();
+      events.push({ type: 'hit', damage: dmg, x: dummy.x, y: dummy.y + 1.45, z: dummy.z, heavy: isHeavy, posture });
+      events.push(...this.grantAffinityXp(activeKnight.id, weapon.family, xpGain));
+      return;
+    }
+
     const dx = this.boss.x - this.px;
     const dz = this.boss.z - this.pz;
     const dist = Math.hypot(dx, dz);
@@ -995,6 +1144,7 @@ export class CombatSimulation {
   }
 
   private faceBossIfClose(maxDist: number): void {
+    if (this.zone.zoneMode !== 'boss') return;
     const dx = this.boss.x - this.px;
     const dz = this.boss.z - this.pz;
     const d = Math.hypot(dx, dz);
@@ -1015,6 +1165,11 @@ export class CombatSimulation {
     const active = this.party[this.activeKnightId];
     const weapon = getWeaponById(active.weaponId);
     return {
+      zoneId: this.zone.id,
+      zoneName: this.zone.name,
+      zoneMode: this.zone.zoneMode,
+      nearbyInteractable: this.nearbyInteractable,
+      nearbyPortal: this.nearbyPortal,
       outcome: this.outcome,
       activeKnightId: this.activeKnightId,
       equippedArtifact: this.equippedArtifact,

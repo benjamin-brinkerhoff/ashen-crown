@@ -17,6 +17,8 @@ export class HudController {
   private lastMode: GameMode = 'title';
   private saveSnapshot: SaveState | null = null;
   private armoryReturnDialog: HTMLDialogElement | null = null;
+  private lastZoneId = '';
+  private bannerTimer = 0;
 
   constructor(container: HTMLElement) {
     this.root = container;
@@ -48,6 +50,21 @@ export class HudController {
     this.q('#btn-pause').addEventListener('click', () => this.engine?.togglePause());
     this.q('#btn-close-pause').addEventListener('click', () => this.engine?.togglePause());
     this.q('#btn-resume').addEventListener('click', () => this.engine?.togglePause());
+    this.q('#btn-travel-village').addEventListener('click', () => {
+      this.q<HTMLDialogElement>('#pause-dialog').close();
+      this.engine?.loadZone('oakhaven_village');
+    });
+    this.q('#btn-travel-cathedral').addEventListener('click', () => {
+      this.q<HTMLDialogElement>('#pause-dialog').close();
+      this.engine?.loadZone('cathedral_courtyard');
+    });
+    this.q('#btn-outcome-village').addEventListener('click', () => {
+      this.engine?.loadZone('oakhaven_village');
+    });
+    this.q('#interact-prompt').addEventListener('click', () => {
+      this.engine?.sound.unlock();
+      this.engine?.triggerInteractOrPortal();
+    });
     this.q('#btn-restart').addEventListener('click', () => {
       this.q<HTMLDialogElement>('#pause-dialog').close();
       this.engine?.startDuel();
@@ -166,6 +183,8 @@ export class HudController {
     base.addEventListener('pointercancel', endStick);
   }
 
+  openArmoryPublic(): void { this.openArmory(); }
+
   private openArmory(returnTo?: HTMLDialogElement): void {
     this.armoryReturnDialog = returnTo ?? null;
     this.renderArmoryBody();
@@ -176,6 +195,8 @@ export class HudController {
     this.q<HTMLDialogElement>('#armory-dialog').close();
     if (this.armoryReturnDialog && this.lastMode === 'paused') {
       this.armoryReturnDialog.showModal();
+    } else if (this.lastMode === 'paused') {
+      this.engine?.togglePause();
     }
     this.armoryReturnDialog = null;
   }
@@ -303,6 +324,37 @@ export class HudController {
     }
 
     this.q('#fps-badge').textContent = `${fps} FPS`;
+
+    // Zone change banner & Boss HUD toggle
+    const isHub = snap.zoneMode === 'hub';
+    this.q('#boss-hud').classList.toggle('hidden', isHub);
+    if (mode === 'title') {
+      this.lastZoneId = '';
+    } else if (mode === 'playing' && snap.zoneId !== this.lastZoneId) {
+      this.lastZoneId = snap.zoneId;
+      this.q('#zone-banner-name').textContent = snap.zoneName.toUpperCase();
+      this.q('#zone-banner-sub').textContent = isHub
+        ? 'Forge · Shrine · Dummy · North Gate → Cathedral'
+        : 'South Gate → Oakhaven Village';
+      this.q('#zone-banner').classList.add('show');
+      if (this.bannerTimer) window.clearTimeout(this.bannerTimer);
+      this.bannerTimer = window.setTimeout(() => {
+        this.q('#zone-banner').classList.remove('show');
+      }, 3600);
+    }
+
+    // Contextual interact / portal prompt
+    const prompt = this.q('#interact-prompt');
+    const promptText = this.q('#interact-text');
+    if (snap.nearbyInteractable && snap.nearbyInteractable.kind !== 'dummy') {
+      prompt.classList.remove('hidden');
+      promptText.textContent = `[F / Tap] ${snap.nearbyInteractable.label}`;
+    } else if (snap.nearbyPortal) {
+      prompt.classList.remove('hidden');
+      promptText.textContent = `Walk In / Tap · ${snap.nearbyPortal.label}`;
+    } else {
+      prompt.classList.add('hidden');
+    }
 
     // Boss bar
     const hpPct = (snap.boss.hp / Math.max(1, snap.boss.maxHp)) * 100;

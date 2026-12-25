@@ -16,6 +16,7 @@ export class InputManager {
   private queuedGrapple = false;
   private queuedHeal = false;
   private queuedLockToggle = false;
+  private queuedInteract = false;
   private queuedPause = false;
   private queuedSwap: KnightId | null = null;
   private touchMoveX = 0;
@@ -53,7 +54,8 @@ export class InputManager {
     else if (code === 'KeyH') this.queuedHeal = true;
     else if (code === 'Digit1') this.queuedSwap = 'alden';
     else if (code === 'Digit2') this.queuedSwap = 'isolde';
-    else if (code === 'Tab' || code === 'KeyF') this.queuedLockToggle = true;
+    else if (code === 'Tab') this.queuedLockToggle = true;
+    else if (code === 'KeyF') this.queuedInteract = true;
     else if (code === 'Escape') {
       const armory = document.getElementById('armory-dialog') as HTMLDialogElement | null;
       if (!armory?.open) this.queuedPause = true;
@@ -131,7 +133,7 @@ export class InputManager {
   }
 
   triggerAction(
-    action: 'attack' | 'heavy' | 'jump' | 'dodge' | 'skill' | 'burst' | 'grapple' | 'heal' | 'lock' | 'pause',
+    action: 'attack' | 'heavy' | 'jump' | 'dodge' | 'skill' | 'burst' | 'grapple' | 'heal' | 'lock' | 'pause' | 'interact',
   ): void {
     if (action === 'attack') this.queuedAttack = true;
     else if (action === 'heavy') this.queuedHeavy = true;
@@ -143,6 +145,7 @@ export class InputManager {
     else if (action === 'heal') this.queuedHeal = true;
     else if (action === 'lock') this.queuedLockToggle = true;
     else if (action === 'pause') this.queuedPause = true;
+    else if (action === 'interact') this.queuedInteract = true;
   }
 
   triggerSwap(id: KnightId): void {
@@ -154,6 +157,12 @@ export class InputManager {
     this.orbitDeltaX = 0;
     this.orbitDeltaY = 0;
     return out;
+  }
+
+  consumeInteract(): boolean {
+    const v = this.queuedInteract;
+    this.queuedInteract = false;
+    return v;
   }
 
   consumeLockToggle(): boolean {
