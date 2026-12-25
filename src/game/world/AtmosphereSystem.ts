@@ -93,7 +93,7 @@ export class AtmosphereSystem {
     this.group.add(this.skyDome);
 
     // Three-point dramatic medieval lighting
-    const hemi = new THREE.HemisphereLight('#9abcf0', '#543528', 1.55);
+    const hemi = new THREE.HemisphereLight('#7fa4e0', '#3f2419', 0.78);
     this.group.add(hemi);
 
     this.moonLight = new THREE.DirectionalLight('#b9d7ff', 2.45);

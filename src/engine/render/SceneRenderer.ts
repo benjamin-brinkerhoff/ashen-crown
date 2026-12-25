@@ -74,7 +74,7 @@ export class SceneRenderer {
       alpha: false,
     });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.28;
+    this.renderer.toneMappingExposure = 0.98;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -84,7 +84,7 @@ export class SceneRenderer {
     const roomEnv = new RoomEnvironment();
     this.envRenderTarget = pmrem.fromScene(roomEnv, 0.045);
     this.scene.environment = this.envRenderTarget.texture;
-    this.scene.environmentIntensity = 0.62;
+    this.scene.environmentIntensity = 0.30;
     roomEnv.dispose();
     pmrem.dispose();
 

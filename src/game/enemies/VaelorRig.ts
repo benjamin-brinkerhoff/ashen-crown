@@ -190,7 +190,7 @@ export class VaelorRig {
     this.telegraphLine.visible = false;
     this.root.add(this.telegraphLine);
 
-    this.capeAnchor.position.set(0, 1.05, -0.38);
+    this.capeAnchor.position.set(0, 1.05, -0.50);
     this.torso.add(this.capeAnchor);
     this.root.add(this.torso);
 

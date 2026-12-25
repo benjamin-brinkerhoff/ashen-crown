@@ -195,7 +195,7 @@ export class KnightRig {
     this.rightArm.add(this.weaponSocket);
 
     // Cape anchor on upper back
-    this.capeAnchor.position.set(0, 0.64, -0.19);
+    this.capeAnchor.position.set(0, 0.64, -0.29);
     this.torso.add(this.capeAnchor);
 
     // Subtle ground aura ring (lights up during Concerto/Outro buff)
