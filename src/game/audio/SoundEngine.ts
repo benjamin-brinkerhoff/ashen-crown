@@ -10,7 +10,7 @@ export class SoundEngine {
 
   unlock(): void {
     if (this.ctx) {
-      if (this.ctx.state === 'suspended') {
+      if (this.ctx.state !== 'running') {
         void this.ctx.resume().catch(() => {});
       }
       return;

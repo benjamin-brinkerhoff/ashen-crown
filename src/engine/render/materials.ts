@@ -41,18 +41,18 @@ export function applyStylizedRimShader(
       ` + shader.fragmentShader;
 
     shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <dithering_fragment>',
+      '#include <tonemapping_fragment>',
       `
       {
         vec3 nView = normalize(vNormal);
         vec3 vDir = normalize(vViewPosition);
-        float fresnel = pow(1.0 - max(dot(nView, vDir), 0.0), 2.4);
-        float celBand = smoothstep(0.28, 0.58, fresnel);
-        float upMix = smoothstep(-0.4, 0.6, nView.y);
-        vec3 rimCol = mix(uRimWarm * 0.65, uRimCool, upMix);
+        float fresnel = pow(1.0 - max(dot(nView, vDir), 0.0), 2.2);
+        float celBand = smoothstep(0.22, 0.56, fresnel);
+        float upMix = smoothstep(-0.35, 0.55, nView.y);
+        vec3 rimCol = mix(uRimWarm * 0.72, uRimCool, upMix);
         gl_FragColor.rgb += rimCol * celBand * uRimStrength;
       }
-      #include <dithering_fragment>
+      #include <tonemapping_fragment>
       `,
     );
   };

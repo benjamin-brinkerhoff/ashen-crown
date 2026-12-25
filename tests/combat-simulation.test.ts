@@ -163,6 +163,7 @@ describe('CombatSimulation core mechanics', () => {
   it('supports Crimson Vial healing, Vespera Censer bonus, and Sunbound Signet off-field regen', () => {
     const sim = makeSim();
     sim.setArtifact('vespera_censer');
+    sim.resetDuel();
     expect(sim.getSnapshot().vialsRemaining).toBe(4);
     sim.damageKnight('alden', 700);
     const hpBefore = sim.getSnapshot().party.alden.hp;
@@ -184,4 +185,81 @@ describe('CombatSimulation core mechanics', () => {
     }
     expect(sim.getSnapshot().party.isolde.hp).toBeCloseTo(isoBefore + 980 * 0.03, 0);
   });
+
+  it('emits victory exactly once when boss falls', () => {
+    const sim = makeSim();
+    sim.positionPlayerNearBoss(2.2);
+    sim.forceBossHp(50);
+    let victoryCount = 0;
+    for (let cycle = 0; cycle < 180; cycle++) {
+      const events = sim.step(1 / 60, {
+        ...createEmptyCombatInput(),
+        attackPressed: cycle % 18 === 0,
+      });
+      victoryCount += events.filter((e) => e.type === 'victory').length;
+      if (sim.getSnapshot().outcome === 'victory') break;
+    }
+    expect(sim.getSnapshot().outcome).toBe('victory');
+    expect(victoryCount).toBe(1);
+  });
+
+  it('does not refill Crimson Vials when swapping artifacts mid-duel', () => {
+    const sim = makeSim();
+    sim.damageKnight('alden', 700);
+    for (let i = 0; i < 12; i++) {
+      sim.step(1 / 60, { ...createEmptyCombatInput(), healPressed: i === 0 });
+    }
+    expect(sim.getSnapshot().vialsRemaining).toBe(2);
+    sim.setArtifact('vespera_censer');
+    expect(sim.getSnapshot().vialsRemaining).toBe(2);
+    sim.setArtifact('chalice_aurelia');
+    expect(sim.getSnapshot().vialsRemaining).toBe(2);
+  });
+
+  it('checks shockwave clearance relative to ring.y on elevated altar dais', () => {
+    const sim = makeSim();
+    sim.positionPlayerNearBoss(1.8);
+    // Elevated shockwave at y = 1.2 (dais height) with player standing grounded on dais at y = 1.2
+    sim.spawnShockwaveForTest({
+      radius: 0.5,
+      y: 1.2,
+      maxClearHeight: 0.9,
+      speed: 10,
+      damage: 150,
+    });
+    sim.placePlayerAt(0, 1.2, -3.0);
+    const hpBefore = sim.getSnapshot().party.alden.hp;
+    for (let i = 0; i < 20; i++) {
+      sim.step(1 / 60, createEmptyCombatInput());
+    }
+    expect(sim.getSnapshot().party.alden.hp).toBeLessThan(hpBefore);
+  });
+
+  it('limits mid-air light attack to once per jump before landing', () => {
+    const sim = makeSim();
+    sim.step(1 / 60, { ...createEmptyCombatInput(), jumpPressed: true });
+    let airAttacks = 0;
+    for (let i = 0; i < 36; i++) {
+      sim.step(1 / 60, { ...createEmptyCombatInput(), attackPressed: i === 4 || i === 24 });
+      if (i === 5 || i === 25) {
+        if (sim.getSnapshot().player.action === 'air_attack' && sim.getSnapshot().player.actionTime < 0.05) {
+          airAttacks += 1;
+        }
+      }
+    }
+    expect(airAttacks).toBe(1);
+  });
+
+  it('respects weapon arcRadians so attacks facing away from the boss miss', () => {
+    const sim = makeSim();
+    sim.positionPlayerNearBoss(2.2);
+    sim.setPlayerFacing(0); // Facing away from boss (boss is at -Z)
+    let hitCount = 0;
+    for (let i = 0; i < 20; i++) {
+      const events = sim.step(1 / 60, { ...createEmptyCombatInput(), attackPressed: i === 0 });
+      hitCount += events.filter((e) => e.type === 'hit').length;
+    }
+    expect(hitCount).toBe(0);
+  });
 });
+

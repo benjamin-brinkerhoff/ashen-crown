@@ -110,9 +110,16 @@ export function buildAppMarkup(): string {
         <button class="act-btn act-attack" data-act="attack" aria-label="Attack">ATK</button>
       </div>
 
-      <!-- Desktop Subtle Control Bar -->
-      <div id="desktop-hints" class="desktop-hints">
-        WASD Move · Space Jump · Shift Dodge · LMB/J Atk · RMB/K Heavy/Plunge · E Skill · Q Burst · R Hook · H Vial · 1/2 Swap · Esc Menu
+      <!-- Desktop Ability Bar & Hints -->
+      <div id="desktop-hints" class="desktop-bar">
+        <div class="desktop-abilities">
+          <span class="d-chip" id="d-skill">E · SKILL <strong>RDY</strong></span>
+          <span class="d-chip" id="d-burst">Q · BURST <strong>0%</strong></span>
+          <span class="d-chip d-vial" id="d-vial">H · VIAL <strong>3</strong></span>
+        </div>
+        <div class="desktop-hints">
+          WASD Move · Space Jump · Shift Dodge · LMB/J Atk · RMB/K Heavy/Plunge · R Hook · 1/2 Swap · Esc Menu
+        </div>
       </div>
     </section>
 

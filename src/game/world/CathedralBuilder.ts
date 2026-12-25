@@ -65,7 +65,8 @@ export function buildCathedralCourtyard(textures: TextureLibrary): CathedralScen
     }),
   );
   const grappleGlowMat = track(createEmissiveGlowMaterial('#9ddbff', 2.2, 0.95));
-  const flameMat = track(createEmissiveGlowMaterial('#ff8c33', 3.1, 0.92));
+  const flameMat = track(new THREE.MeshBasicMaterial({ color: '#ff6f22', transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending, depthWrite: false }));
+  const flameCoreMat = track(new THREE.MeshBasicMaterial({ color: '#ffe59c', transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false }));
   const bannerMat = track(
     new THREE.MeshStandardMaterial({
       map: textures.bannerCloth.map,
@@ -298,6 +299,9 @@ export function buildCathedralCourtyard(textures: TextureLibrary): CathedralScen
     const flame = new THREE.Mesh(flameGeo, flameMat);
     flame.position.y = 2.15;
     bGroup.add(flame);
+    const flameCore = new THREE.Mesh(track(new THREE.ConeGeometry(0.22, 0.72, 6)), flameCoreMat);
+    flameCore.position.y = 2.02;
+    bGroup.add(flameCore);
     brazierFlames.push(flame);
 
     // Put real point lights on 4 primary braziers to keep iOS fragment shader cost crisp

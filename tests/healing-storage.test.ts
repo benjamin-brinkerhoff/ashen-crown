@@ -82,5 +82,10 @@ describe('saveStore resilience', () => {
     expect(loaded.affinities.alden.sword.xp).toBe(0);
     expect(loaded.affinities.alden.lance.level).toBe(100);
     expect(loaded.affinities.alden.lance.xp).toBe(0);
+
+    const protoPoison = JSON.stringify({ loadout: { alden: 'toString', isolde: 'constructor' } });
+    const protoLoaded = loadSaveState({ getItem: (k) => (k === SAVE_KEY ? protoPoison : null) });
+    expect(protoLoaded.loadout.alden).toBe('gilded_longsword');
+    expect(protoLoaded.loadout.isolde).toBe('stormpiercer_lance');
   });
 });

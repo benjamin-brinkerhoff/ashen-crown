@@ -95,11 +95,11 @@ export function loadSaveState(
     : {};
   const loadout: Record<KnightId, string> = {
     alden:
-      typeof rawLoadout.alden === 'string' && rawLoadout.alden in WEAPON_REGISTRY
+      typeof rawLoadout.alden === 'string' && Object.hasOwn(WEAPON_REGISTRY, rawLoadout.alden)
         ? rawLoadout.alden
         : defaults.loadout.alden,
     isolde:
-      typeof rawLoadout.isolde === 'string' && rawLoadout.isolde in WEAPON_REGISTRY
+      typeof rawLoadout.isolde === 'string' && Object.hasOwn(WEAPON_REGISTRY, rawLoadout.isolde)
         ? rawLoadout.isolde
         : defaults.loadout.isolde,
   };

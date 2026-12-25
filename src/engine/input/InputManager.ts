@@ -24,6 +24,7 @@ export class InputManager {
   private orbitDeltaX = 0;
   private orbitDeltaY = 0;
   private dragging = false;
+  private dragPointerId: number | null = null;
   private lastDragX = 0;
   private lastDragY = 0;
   private prevGpButtons: boolean[] = [];
@@ -53,7 +54,10 @@ export class InputManager {
     else if (code === 'Digit1') this.queuedSwap = 'alden';
     else if (code === 'Digit2') this.queuedSwap = 'isolde';
     else if (code === 'Tab' || code === 'KeyF') this.queuedLockToggle = true;
-    else if (code === 'Escape') this.queuedPause = true;
+    else if (code === 'Escape') {
+      const armory = document.getElementById('armory-dialog') as HTMLDialogElement | null;
+      if (!armory?.open) this.queuedPause = true;
+    }
   };
 
   private readonly onKeyUp = (e: KeyboardEvent) => {
@@ -67,28 +71,41 @@ export class InputManager {
       if (e.button === 0) {
         this.queuedAttack = true;
         this.dragging = true;
+        this.dragPointerId = e.pointerId;
         this.lastDragX = e.clientX;
         this.lastDragY = e.clientY;
       } else if (e.button === 2) {
         this.queuedHeavy = true;
       }
-    } else {
+    } else if (this.dragPointerId === null) {
       this.dragging = true;
+      this.dragPointerId = e.pointerId;
       this.lastDragX = e.clientX;
       this.lastDragY = e.clientY;
     }
   };
 
   private readonly onPointerMove = (e: PointerEvent) => {
-    if (!this.dragging) return;
+    if (!this.dragging || e.pointerId !== this.dragPointerId) return;
     this.orbitDeltaX += (e.clientX - this.lastDragX) * 0.006;
     this.orbitDeltaY += (e.clientY - this.lastDragY) * 0.004;
     this.lastDragX = e.clientX;
     this.lastDragY = e.clientY;
   };
 
-  private readonly onPointerUp = () => {
+  private readonly onPointerUp = (e: PointerEvent) => {
+    if (e.pointerId !== this.dragPointerId) return;
     this.dragging = false;
+    this.dragPointerId = null;
+  };
+
+  private readonly onBlur = () => {
+    this.keys.clear();
+    this.dragging = false;
+    this.dragPointerId = null;
+    this.touchMoveX = 0;
+    this.touchMoveZ = 0;
+    this.touchSprint = false;
   };
 
   private readonly onContextMenu = (e: MouseEvent) => {
@@ -102,6 +119,8 @@ export class InputManager {
     window.addEventListener('pointerdown', this.onPointerDown);
     window.addEventListener('pointermove', this.onPointerMove);
     window.addEventListener('pointerup', this.onPointerUp);
+    window.addEventListener('pointercancel', this.onPointerUp);
+    window.addEventListener('blur', this.onBlur);
     window.addEventListener('contextmenu', this.onContextMenu);
   }
 
@@ -229,6 +248,8 @@ export class InputManager {
     window.removeEventListener('pointerdown', this.onPointerDown);
     window.removeEventListener('pointermove', this.onPointerMove);
     window.removeEventListener('pointerup', this.onPointerUp);
+    window.removeEventListener('pointercancel', this.onPointerUp);
+    window.removeEventListener('blur', this.onBlur);
     window.removeEventListener('contextmenu', this.onContextMenu);
   }
 }

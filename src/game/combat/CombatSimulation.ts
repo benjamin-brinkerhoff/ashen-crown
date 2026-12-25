@@ -94,6 +94,7 @@ export class CombatSimulation {
   private outroBuffTimer = 0;
   private grappleTarget: { x: number; y: number; z: number; isBoss: boolean } | null = null;
   private drinkApplied = false;
+  private airAttacksUsed = 0;
   private dodgeCounterTimer = 0;
   private shockwaves: ShockwaveRing[] = [];
   private flameWaves: FlameWaveProjectile[] = [];
@@ -199,6 +200,7 @@ export class CombatSimulation {
     this.outroBuffTimer = 0;
     this.grappleTarget = null;
     this.drinkApplied = false;
+    this.airAttacksUsed = 0;
     this.dodgeCounterTimer = 0;
     this.shockwaves = [];
     this.flameWaves = [];
@@ -212,7 +214,8 @@ export class CombatSimulation {
 
   setArtifact(artifactId: ArtifactId): void {
     this.equippedArtifact = artifactId;
-    this.vialsRemaining = getMaxVials(artifactId);
+    // Clamp only — never refill vials mid-duel (resetDuel restores vials)
+    this.vialsRemaining = Math.min(this.vialsRemaining, getMaxVials(artifactId));
   }
 
   setKnightAffinityLevel(knightId: KnightId, family: WeaponFamily, level: number): void {
@@ -241,17 +244,33 @@ export class CombatSimulation {
     this.boss.forceActiveStrike();
   }
 
+  placePlayerAt(x: number, y: number, z: number): void {
+    this.px = x;
+    this.py = y;
+    this.pz = z;
+    this.vy = 0;
+    this.grounded = true;
+  }
+
+  setPlayerFacing(facing: number): void {
+    this.facing = facing;
+  }
+
+  forceBossHp(hp: number): void {
+    this.boss.hp = Math.max(1, Math.min(this.boss.maxHp, hp));
+  }
+
   damageKnight(knightId: KnightId, amount: number): void {
     const k = this.party[knightId];
     k.hp = Math.max(0, k.hp - amount);
     if (k.hp === 0) k.ko = true;
   }
 
-  spawnShockwaveForTest(opts: { radius: number; maxClearHeight: number; speed: number; damage: number }): void {
+  spawnShockwaveForTest(opts: { radius: number; y?: number; maxClearHeight: number; speed: number; damage: number }): void {
     this.shockwaves.push({
       id: this.testRingSeq++,
       x: this.boss.x,
-      y: this.boss.y,
+      y: opts.y ?? this.boss.y,
       z: this.boss.z,
       radius: opts.radius,
       maxRadius: 20,
@@ -285,6 +304,12 @@ export class CombatSimulation {
         this.currentAttackSpec = null;
         this.hitstopTimer = 0;
         this.bufferedAction = null;
+        this.jumpBufferTimer = 0;
+        this.grappleTarget = null;
+        this.attackHitApplied = false;
+        this.drinkApplied = false;
+        this.dodgeTimer = 0;
+        this.airAttacksUsed = 0;
         this.vy = 0;
         this.invulnTimer = 0.8;
         events.push({ type: 'swap', from: active.id, to: survivorId, intro: false });
@@ -416,14 +441,18 @@ export class CombatSimulation {
     } else if (this.bufferedAction && (this.action === 'idle' || this.action === 'run' || this.action === 'jump' || this.action === 'fall' || canCancel)) {
       const act = this.bufferedAction;
       if (act === 'attack') {
-        this.consumeBufferedAction();
-        this.faceBossIfClose(11);
-        if (!this.grounded) {
-          this.action = 'air_attack';
-          this.currentAttackSpec = weapon.airLight;
-          this.actionDuration = weapon.airLight.duration;
-          this.vy = Math.max(this.vy, 2.2);
+        if (!this.grounded && this.airAttacksUsed >= 1) {
+          this.consumeBufferedAction();
         } else {
+          this.consumeBufferedAction();
+          this.faceBossIfClose(11);
+          if (!this.grounded) {
+            this.airAttacksUsed += 1;
+            this.action = 'air_attack';
+            this.currentAttackSpec = weapon.airLight;
+            this.actionDuration = weapon.airLight.duration;
+            this.vy = Math.max(this.vy, 2.2);
+          } else {
           this.action = 'attack';
           const stepIndex = this.comboStep % weapon.lightCombo.length;
           this.currentAttackSpec = weapon.lightCombo[stepIndex];
@@ -431,8 +460,9 @@ export class CombatSimulation {
           this.comboResetTimer = 1.15;
           this.actionDuration = this.currentAttackSpec.duration / weapon.swingSpeedScalar;
         }
-        this.actionTime = 0;
-        this.attackHitApplied = false;
+          this.actionTime = 0;
+          this.attackHitApplied = false;
+        }
       } else if (act === 'heavy') {
         this.consumeBufferedAction();
         this.faceBossIfClose(12);
@@ -495,6 +525,10 @@ export class CombatSimulation {
     const bossOut = this.boss.update(worldDt, this.px, this.pz, (x, y, z) =>
       this.world.clampToArena(x, y, z, 1.35),
     );
+    if (this.boss.currentAttack !== 'meteor_leap') {
+      const bg = this.world.sampleGround(this.boss.x, this.boss.y, this.boss.z, 1.4);
+      this.boss.y = bg.y;
+    }
     events.push(...bossOut.events);
     this.shockwaves.push(...bossOut.shockwaves);
     this.flameWaves.push(...bossOut.flameWaves);
@@ -517,7 +551,7 @@ export class CombatSimulation {
       const dist = Math.hypot(this.px - ring.x, this.pz - ring.z);
       const insideBand = Math.abs(dist - ring.radius) <= ring.thickness * 0.7;
       if (!ring.hitPlayer && insideBand) {
-        if (this.py >= ring.maxClearHeight) {
+        if (this.py >= ring.y + ring.maxClearHeight) {
           // Cleared cleanly by jumping!
         } else if (this.invulnTimer <= 0) {
           ring.hitPlayer = true;
@@ -759,6 +793,7 @@ export class CombatSimulation {
       }
       this.vy = 0;
       this.grounded = true;
+      this.airAttacksUsed = 0;
       if (this.action === 'jump' || this.action === 'fall') {
         this.action = moveMag > 0.08 ? 'run' : 'idle';
       }
@@ -874,8 +909,16 @@ export class CombatSimulation {
 
     if (!active) return;
 
-    const dist = Math.hypot(this.boss.x - this.px, this.boss.z - this.pz);
+    const dx = this.boss.x - this.px;
+    const dz = this.boss.z - this.pz;
+    const dist = Math.hypot(dx, dz);
     if (dist > range + 1.05) return;
+    if (Math.abs(this.py - this.boss.y) > 4.2) return;
+    if (this.action !== 'burst' && this.action !== 'intro' && dist > 0.35 && this.currentAttackSpec) {
+      const angleToBoss = Math.atan2(dx, dz);
+      const angleDiff = Math.abs(((angleToBoss - this.facing + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+      if (angleDiff > this.currentAttackSpec.arcRadians * 0.55) return;
+    }
 
     this.attackHitApplied = true;
 
@@ -952,8 +995,16 @@ export class CombatSimulation {
   }
 
   private faceBossIfClose(maxDist: number): void {
-    const d = Math.hypot(this.boss.x - this.px, this.boss.z - this.pz);
-    if (d <= maxDist) this.faceBoss();
+    const dx = this.boss.x - this.px;
+    const dz = this.boss.z - this.pz;
+    const d = Math.hypot(dx, dz);
+    if (d <= maxDist) {
+      const angleToBoss = Math.atan2(dx, dz);
+      const diff = Math.abs(((angleToBoss - this.facing + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+      if (diff <= Math.PI * 0.6) {
+        this.facing = angleToBoss;
+      }
+    }
   }
 
   private getWorldTimeScale(): number {

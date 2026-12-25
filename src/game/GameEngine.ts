@@ -113,6 +113,7 @@ export class GameEngine {
     this.syncTrailPalette();
 
     window.addEventListener('resize', this.handleResize);
+    document.addEventListener('visibilitychange', this.handleVisibility);
     this.lastTs = performance.now();
     this.callbacks.onSaveChanged(this.save);
     this.callbacks.onSnapshot(this.sim.getSnapshot(), this.mode, this.lockOn, this.currentFps);
@@ -121,6 +122,17 @@ export class GameEngine {
 
   private handleResize = (): void => {
     this.renderer.resize(window.innerWidth, window.innerHeight);
+    this.callbacks.onSaveChanged(this.save);
+  };
+
+  private handleVisibility = (): void => {
+    if (document.hidden) {
+      this.persistAffinities();
+      if (this.mode === 'playing') {
+        this.mode = 'paused';
+        this.callbacks.onSnapshot(this.sim.getSnapshot(), this.mode, this.lockOn, this.currentFps);
+      }
+    }
   };
 
   private positionTitleShowcase(): void {
@@ -167,12 +179,17 @@ export class GameEngine {
   }
 
   togglePause(): void {
-    if (this.mode === 'playing') this.mode = 'paused';
-    else if (this.mode === 'paused') this.mode = 'playing';
+    if (this.mode === 'playing') {
+      this.mode = 'paused';
+      this.persistAffinities();
+    } else if (this.mode === 'paused') {
+      this.mode = 'playing';
+    }
     this.callbacks.onSnapshot(this.sim.getSnapshot(), this.mode, this.lockOn, this.currentFps);
   }
 
   returnToTitle(): void {
+    this.persistAffinities();
     this.mode = 'title';
     this.vfx.clear();
     this.trails.clear();
@@ -287,12 +304,8 @@ export class GameEngine {
       this.accumulator += rawDt;
       const fixedDt = 1 / 60;
       const allEvents: SimEvent[] = [];
-      let consumed = false;
-      while (this.accumulator >= fixedDt) {
-        const combatInput = consumed
-          ? this.input.consumeCombatInput(this.combatCam.yaw)
-          : this.input.consumeCombatInput(this.combatCam.yaw);
-        consumed = true;
+        while (this.accumulator >= fixedDt) {
+        const combatInput = this.input.consumeCombatInput(this.combatCam.yaw);
         const events = this.sim.step(fixedDt, combatInput);
         allEvents.push(...events);
         this.accumulator -= fixedDt;
@@ -490,6 +503,7 @@ export class GameEngine {
     this.disposed = true;
     cancelAnimationFrame(this.rafId);
     window.removeEventListener('resize', this.handleResize);
+    document.removeEventListener('visibilitychange', this.handleVisibility);
     this.input.dispose();
     this.sound.dispose();
     this.trails.dispose();

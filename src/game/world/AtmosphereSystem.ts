@@ -4,6 +4,8 @@ import type { QualityConfig } from '../../engine/render/quality';
 export class AtmosphereSystem {
   public readonly group = new THREE.Group();
   private readonly skyMaterial: THREE.ShaderMaterial;
+  private readonly skyDome: THREE.Mesh;
+  private readonly godRayMats: THREE.MeshBasicMaterial[] = [];
   private readonly moonLight: THREE.DirectionalLight;
   private readonly godRays: THREE.Mesh[] = [];
   private readonly rainLines: THREE.LineSegments;
@@ -87,17 +89,21 @@ export class AtmosphereSystem {
         }
       `,
     });
-    const skyDome = new THREE.Mesh(new THREE.SphereGeometry(125, 24, 16), this.skyMaterial);
-    this.group.add(skyDome);
+    this.skyDome = new THREE.Mesh(new THREE.SphereGeometry(125, 24, 16), this.skyMaterial);
+    this.group.add(this.skyDome);
 
     // Three-point dramatic medieval lighting
-    const hemi = new THREE.HemisphereLight('#7aa4df', '#3d241b', 1.15);
+    const hemi = new THREE.HemisphereLight('#9abcf0', '#543528', 1.55);
     this.group.add(hemi);
 
     this.moonLight = new THREE.DirectionalLight('#b9d7ff', 2.45);
     this.moonLight.position.set(14, 34, -20);
     this.moonLight.castShadow = true;
-    this.moonLight.shadow.mapSize.set(config.shadowMapSize, config.shadowMapSize);
+    if (this.moonLight.shadow.mapSize.x !== config.shadowMapSize) {
+      this.moonLight.shadow.map?.dispose();
+      this.moonLight.shadow.map = null;
+      this.moonLight.shadow.mapSize.set(config.shadowMapSize, config.shadowMapSize);
+    }
     this.moonLight.shadow.camera.near = 2;
     this.moonLight.shadow.camera.far = 90;
     const s = 26;
@@ -109,20 +115,21 @@ export class AtmosphereSystem {
     this.group.add(this.moonLight);
 
     // Warm rim fill from front-left to sculpt knight armor silhouette against dark stone
-    const rimFill = new THREE.DirectionalLight('#ff9d54', 0.95);
+    const rimFill = new THREE.DirectionalLight('#ffb06c', 1.35);
     rimFill.position.set(-18, 9, 20);
     this.group.add(rimFill);
 
     // Diagonal volumetric god-ray light shafts pouring through the broken rose window
-    const rayMat = new THREE.MeshBasicMaterial({
-      color: '#a8d0ff',
-      transparent: true,
-      opacity: 0.065,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
     for (let i = 0; i < 4; i++) {
+      const rayMat = new THREE.MeshBasicMaterial({
+        color: '#b4d7ff',
+        transparent: true,
+        opacity: 0.075,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      this.godRayMats.push(rayMat);
       const rayGeo = new THREE.ConeGeometry(4.2 + i * 0.9, 32, 12, 1, true);
       const ray = new THREE.Mesh(rayGeo, rayMat);
       ray.position.set(-2.5 + i * 1.9, 9.6, -12.0 + i * 2.1);
@@ -193,7 +200,11 @@ export class AtmosphereSystem {
     this.rainLines.geometry.setDrawRange(0, this.maxRain * 2);
     this.emberPoints.geometry.setDrawRange(0, this.maxEmbers);
     for (const r of this.godRays) r.visible = config.godRays;
-    this.moonLight.shadow.mapSize.set(config.shadowMapSize, config.shadowMapSize);
+    if (this.moonLight.shadow.mapSize.x !== config.shadowMapSize) {
+      this.moonLight.shadow.map?.dispose();
+      this.moonLight.shadow.map = null;
+      this.moonLight.shadow.mapSize.set(config.shadowMapSize, config.shadowMapSize);
+    }
   }
 
   /**
@@ -261,7 +272,10 @@ export class AtmosphereSystem {
   }
 
   dispose(): void {
+    this.skyDome.geometry.dispose();
     this.skyMaterial.dispose();
+    for (const r of this.godRays) r.geometry.dispose();
+    for (const m of this.godRayMats) m.dispose();
     this.rainLines.geometry.dispose();
     (this.rainLines.material as THREE.Material).dispose();
     this.emberPoints.geometry.dispose();

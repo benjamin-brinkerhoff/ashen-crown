@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { getQualityConfig, type QualityConfig, type QualityPreset } from './quality';
 
 const AtmospherePostShader = {
@@ -56,6 +58,7 @@ export class SceneRenderer {
   private composer: EffectComposer | null = null;
   private bloomPass: UnrealBloomPass | null = null;
   private postPass: ShaderPass | null = null;
+  private envRenderTarget: THREE.WebGLRenderTarget | null = null;
   private config: QualityConfig;
   private width = 1280;
   private height = 720;
@@ -71,10 +74,19 @@ export class SceneRenderer {
       alpha: false,
     });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.22;
+    this.renderer.toneMappingExposure = 1.28;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+    // Procedural IBL reflection map so steel armor, gold trim, and wet cobblestones gleam richly
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    const roomEnv = new RoomEnvironment();
+    this.envRenderTarget = pmrem.fromScene(roomEnv, 0.045);
+    this.scene.environment = this.envRenderTarget.texture;
+    this.scene.environmentIntensity = 0.62;
+    roomEnv.dispose();
+    pmrem.dispose();
 
     const canvas = this.renderer.domElement;
     canvas.style.display = 'block';
@@ -94,12 +106,13 @@ export class SceneRenderer {
     this.bloomPass = new UnrealBloomPass(
       new THREE.Vector2(this.width, this.height),
       this.config.bloomStrength,
-      0.52,
-      0.78,
+      0.48,
+      0.86,
     );
     this.composer.addPass(this.bloomPass);
     this.postPass = new ShaderPass(AtmospherePostShader);
     this.composer.addPass(this.postPass);
+    this.composer.addPass(new OutputPass());
   }
 
   getQuality(): QualityConfig {
@@ -135,9 +148,7 @@ export class SceneRenderer {
   }
 
   render(): void {
-    if (this.composer && this.config.bloomEnabled) {
-      this.composer.render();
-    } else if (this.composer && this.postPass) {
+    if (this.composer) {
       this.composer.render();
     } else {
       this.renderer.render(this.scene, this.camera);
@@ -145,7 +156,9 @@ export class SceneRenderer {
   }
 
   dispose(): void {
+    this.bloomPass?.dispose();
     this.composer?.dispose();
+    this.envRenderTarget?.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }

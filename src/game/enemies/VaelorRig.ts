@@ -238,7 +238,7 @@ export class VaelorRig {
       rArmX = -2.25;
     } else if (boss.attackState === 'active') {
       if (boss.currentAttack === 'censer_whirl') {
-        torsoYaw = elapsed * 14;
+        torsoYaw = ((boss.attackTime * 10.5) % (Math.PI * 2)) - Math.PI;
         rArmX = -1.45;
         rArmZ = -0.9;
       } else {
@@ -251,7 +251,12 @@ export class VaelorRig {
     const lerp = Math.min(1, dt * 11);
     this.torso.position.y = THREE.MathUtils.lerp(this.torso.position.y, torsoY, lerp);
     this.torso.rotation.x = THREE.MathUtils.lerp(this.torso.rotation.x, torsoPitch, lerp);
-    this.torso.rotation.y = THREE.MathUtils.lerp(this.torso.rotation.y, torsoYaw, lerp);
+    if (boss.currentAttack === 'censer_whirl' && boss.attackState === 'active') {
+      this.torso.rotation.y = torsoYaw;
+    } else {
+      let yawDiff = ((torsoYaw - this.torso.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+      this.torso.rotation.y += yawDiff * lerp;
+    }
     this.rightArm.rotation.x = THREE.MathUtils.lerp(this.rightArm.rotation.x, rArmX, lerp);
     this.rightArm.rotation.z = THREE.MathUtils.lerp(this.rightArm.rotation.z, rArmZ, lerp);
     this.leftArm.rotation.x = THREE.MathUtils.lerp(this.leftArm.rotation.x, lArmX, lerp);
@@ -269,6 +274,7 @@ export class VaelorRig {
     this.telegraphCircle.visible = showTelegraph && (boss.telegraphKind === 'circle' || boss.telegraphKind === 'ring');
     if (this.telegraphCircle.visible) {
       this.telegraphCircle.scale.setScalar(boss.telegraphRadius);
+      this.telegraphCircle.position.y = 0.06 - boss.y;
     }
     this.telegraphLine.visible = showTelegraph && boss.telegraphKind === 'line';
 

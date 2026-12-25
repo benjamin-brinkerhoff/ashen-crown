@@ -34,7 +34,7 @@ jobs:
         run: |
           mkdir -p build
           # Check whether CocoaPods workspace exists (Capacitor 7 SPM vs Pods)
-          if [ -d "ios/App/App.xcworkspace" ]; then
+          if [ -f "ios/App/App.xcworkspace/contents.xcworkspacedata" ]; then
             xcodebuild archive \
               -workspace ios/App/App.xcworkspace \
               -scheme App \

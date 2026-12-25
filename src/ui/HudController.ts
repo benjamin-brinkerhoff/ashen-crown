@@ -113,10 +113,14 @@ export class HudController {
 
     this.bindVirtualJoystick();
 
-    // Sync Esc close of native pause dialog back to GameEngine
+    // Sync Esc close of native dialogs cleanly
     this.q<HTMLDialogElement>('#pause-dialog').addEventListener('cancel', (e) => {
       e.preventDefault();
       this.engine?.togglePause();
+    });
+    this.q<HTMLDialogElement>('#armory-dialog').addEventListener('cancel', (e) => {
+      e.preventDefault();
+      this.closeArmory();
     });
   }
 
@@ -190,7 +194,7 @@ export class HudController {
         const missPct = Math.round(getAffinityMissChance(aff.level) * 100);
         const active = w.id === equippedId;
         return `
-          <button class="armory-weapon-btn ${active ? 'selected' : ''}" data-equip-knight="${k.id}" data-equip-weapon="${w.id}">
+          <button class="armory-weapon-btn ${active ? 'selected' : ''}" aria-pressed="${active}" data-equip-knight="${k.id}" data-equip-weapon="${w.id}">
             <div class="aw-top">
               <strong>${w.name}</strong>
               <span class="aw-rank">${rank} · Lv.${aff.level}</span>
@@ -215,7 +219,7 @@ export class HudController {
     const artifactCards = HEALING_ARTIFACTS.map((art) => {
       const selected = save.equippedArtifact === art.id;
       return `
-        <button class="artifact-card ${selected ? 'selected' : ''}" data-artifact="${art.id}">
+        <button class="artifact-card ${selected ? 'selected' : ''}" aria-pressed="${selected}" data-artifact="${art.id}">
           <strong style="color:${art.accentColor}">${art.name}</strong>
           <span>${art.description}</span>
         </button>
@@ -319,13 +323,14 @@ export class HudController {
     // Party cards
     for (const k of KNIGHT_ROSTER) {
       const ks = snap.party[k.id];
-      const card = this.q(`#portrait-${k.id}`);
+      const card = this.q<HTMLButtonElement>(`#portrait-${k.id}`);
+      card.disabled = ks.ko;
       card.classList.toggle('active', snap.activeKnightId === k.id);
       card.classList.toggle('ko', ks.ko);
       this.q(`#hp-${k.id}`).style.width = `${(ks.hp / Math.max(1, ks.maxHp)) * 100}%`;
       this.q(`#ko-${k.id}`).classList.toggle('hidden', !ks.ko);
-      this.q(`#weapon-tag-${k.id}`).textContent =
-        getWeaponById(ks.weaponId).family === 'sword' ? 'Sword' : 'Lance';
+      const fam = getWeaponById(ks.weaponId).family;
+      this.q(`#weapon-tag-${k.id}`).textContent = fam.charAt(0).toUpperCase() + fam.slice(1);
       const ring = this.q(`#ring-${k.id}`);
       ring.classList.toggle('ready', ks.concertoGauge >= 100 && !ks.ko);
     }
@@ -338,6 +343,12 @@ export class HudController {
     this.q('#btn-burst').classList.toggle('ready', active.burstGauge >= 100);
     this.q('#vial-count').textContent = `${snap.vialsRemaining}`;
     this.q('#btn-heal').classList.toggle('empty', snap.vialsRemaining <= 0);
+    const dSkill = this.q('#d-skill strong');
+    if (dSkill) dSkill.textContent = active.skillCooldown > 0.05 ? `${active.skillCooldown.toFixed(1)}s` : 'RDY';
+    const dBurst = this.q('#d-burst strong');
+    if (dBurst) dBurst.textContent = active.burstGauge >= 100 ? 'RDY' : `${Math.floor(active.burstGauge)}%`;
+    const dVial = this.q('#d-vial strong');
+    if (dVial) dVial.textContent = `${snap.vialsRemaining}/${snap.maxVials}`;
   }
 
   private renderOutcome(snap: SimulationSnapshot, mode: 'victory' | 'defeat'): void {

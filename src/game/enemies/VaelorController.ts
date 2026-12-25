@@ -223,7 +223,6 @@ export class VaelorController {
       this.currentAttack = null;
       this.staggered = false;
       this.y = 0;
-      events.push({ type: 'victory' });
     }
 
     return events;
