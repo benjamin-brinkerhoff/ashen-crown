@@ -15,16 +15,27 @@ import {
 import { KNIGHT_ROSTER, getKnightById } from '../src/game/data/knights';
 
 describe('weapons registry', () => {
-  it('exposes playable sword and lance weapons with complete attack specs', () => {
+  it('exposes 5 standalone medieval weapons with 3-hit combo specs', () => {
     expect(WEAPON_REGISTRY.gilded_longsword.family).toBe('sword');
-    expect(WEAPON_REGISTRY.stormpiercer_lance.family).toBe('lance');
+    expect(WEAPON_REGISTRY.royal_greatsword.family).toBe('greatsword');
+    expect(WEAPON_REGISTRY.shadow_daggers.family).toBe('dagger');
+    expect(WEAPON_REGISTRY.arcane_staff.family).toBe('staff');
+    expect(WEAPON_REGISTRY.battle_axe.family).toBe('axe');
     expect(PLAYABLE_WEAPONS.map((w) => w.id)).toEqual([
       'gilded_longsword',
-      'stormpiercer_lance',
+      'royal_greatsword',
+      'shadow_daggers',
+      'arcane_staff',
+      'battle_axe',
     ]);
 
     for (const weapon of PLAYABLE_WEAPONS) {
-      expect(weapon.lightCombo).toHaveLength(4);
+      expect(weapon.lightCombo).toHaveLength(3);
+      expect(weapon.gltfRight).toMatch(/\.gltf$/);
+      expect(weapon.trailLength).toBeGreaterThan(0.5);
+      for (const hit of weapon.lightCombo) {
+        expect(hit.animClip.length).toBeGreaterThan(0);
+      }
       expect(weapon.heavy.damageMultiplier).toBeGreaterThan(1);
       expect(weapon.airLight.damageMultiplier).toBeGreaterThan(0);
       expect(weapon.plunge.postureDamage).toBeGreaterThan(weapon.lightCombo[0].postureDamage);
@@ -88,6 +99,9 @@ describe('weapon affinity math', () => {
       'axe',
       'greataxe',
       'flail',
+      'dagger',
+      'crossbow',
+      'staff',
     ];
     for (const family of futureFamilies) {
       expect(affinities[family].level).toBeGreaterThanOrEqual(10);
@@ -97,11 +111,13 @@ describe('weapon affinity math', () => {
 });
 
 describe('knight roster', () => {
-  it('defines Ser Alden and Lady Isolde with opposite signature weapons', () => {
-    expect(KNIGHT_ROSTER.map((k) => k.id)).toEqual(['alden', 'isolde']);
-    expect(getKnightById('alden').primaryWeapon).toBe('sword');
+  it('defines Knight (alden), Rogue (vesper), and Mage (isolde) with KayKit GLBs and signature gear', () => {
+    expect(KNIGHT_ROSTER.map((k) => k.id)).toEqual(['alden', 'vesper', 'isolde']);
+    expect(getKnightById('alden').modelUrl).toBe('./models/Knight.glb');
     expect(getKnightById('alden').defaultWeaponId).toBe('gilded_longsword');
-    expect(getKnightById('isolde').primaryWeapon).toBe('lance');
-    expect(getKnightById('isolde').defaultWeaponId).toBe('stormpiercer_lance');
+    expect(getKnightById('vesper').modelUrl).toBe('./models/Rogue_Hooded.glb');
+    expect(getKnightById('vesper').defaultWeaponId).toBe('shadow_daggers');
+    expect(getKnightById('isolde').modelUrl).toBe('./models/Mage.glb');
+    expect(getKnightById('isolde').defaultWeaponId).toBe('arcane_staff');
   });
 });

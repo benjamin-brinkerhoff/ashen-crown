@@ -105,6 +105,10 @@ export interface PlayerSnapshot {
   moveSpeed: number;
   activeWeaponId: string;
   activeWeaponFamily: WeaponFamily;
+  activeAttackClip: string | null;
+  trailActive: boolean;
+  dodgeDirX: number;
+  dodgeDirZ: number;
 }
 
 export interface BossSnapshot {

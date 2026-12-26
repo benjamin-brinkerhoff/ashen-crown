@@ -53,7 +53,8 @@ export class InputManager {
     else if (code === 'KeyR') this.queuedGrapple = true;
     else if (code === 'KeyH') this.queuedHeal = true;
     else if (code === 'Digit1') this.queuedSwap = 'alden';
-    else if (code === 'Digit2') this.queuedSwap = 'isolde';
+    else if (code === 'Digit2') this.queuedSwap = 'vesper';
+    else if (code === 'Digit3') this.queuedSwap = 'isolde';
     else if (code === 'Tab') this.queuedLockToggle = true;
     else if (code === 'KeyF') this.queuedInteract = true;
     else if (code === 'Escape') {

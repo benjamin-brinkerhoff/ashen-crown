@@ -73,17 +73,26 @@ export function buildAppMarkup(): string {
         <button id="portrait-alden" class="knight-card active" data-swap="alden">
           <div class="concerto-ring" id="ring-alden"></div>
           <div class="knight-meta">
-            <span class="k-name">ALDEN</span>
+            <span class="k-name"><span class="k-key">1</span> KNIGHT</span>
             <span id="weapon-tag-alden" class="k-weapon">Sword</span>
           </div>
           <div class="k-hp-track"><div id="hp-alden" class="k-hp-fill"></div></div>
           <span id="ko-alden" class="ko-stamp hidden">KO</span>
         </button>
+        <button id="portrait-vesper" class="knight-card" data-swap="vesper">
+          <div class="concerto-ring" id="ring-vesper"></div>
+          <div class="knight-meta">
+            <span class="k-name"><span class="k-key">2</span> ROGUE</span>
+            <span id="weapon-tag-vesper" class="k-weapon">Dagger</span>
+          </div>
+          <div class="k-hp-track"><div id="hp-vesper" class="k-hp-fill"></div></div>
+          <span id="ko-vesper" class="ko-stamp hidden">KO</span>
+        </button>
         <button id="portrait-isolde" class="knight-card" data-swap="isolde">
           <div class="concerto-ring" id="ring-isolde"></div>
           <div class="knight-meta">
-            <span class="k-name">ISOLDE</span>
-            <span id="weapon-tag-isolde" class="k-weapon">Lance</span>
+            <span class="k-name"><span class="k-key">3</span> MAGE</span>
+            <span id="weapon-tag-isolde" class="k-weapon">Staff</span>
           </div>
           <div class="k-hp-track"><div id="hp-isolde" class="k-hp-fill"></div></div>
           <span id="ko-isolde" class="ko-stamp hidden">KO</span>
@@ -129,7 +138,7 @@ export function buildAppMarkup(): string {
           <span class="d-chip d-vial" id="d-vial">H · VIAL <strong>3</strong></span>
         </div>
         <div class="desktop-hints">
-          WASD Move · Space Jump · Shift Dodge · LMB/J Atk · RMB/K Heavy/Plunge · F Interact · R Hook · 1/2 Swap · Esc Menu
+          WASD Move · Space Jump · Shift Dodge · LMB/J Atk · RMB/K Heavy/Plunge · F Interact · R Hook · 1/2/3 Swap · Esc Menu
         </div>
       </div>
     </section>

@@ -391,7 +391,10 @@ export class KnightRig {
     this.root.add(this.auraRing);
     this.root.add(this.torso);
 
-    this.weaponHandle = createWeaponMesh(initialWeapon.meshFactoryKey, textures);
+    this.weaponHandle = createWeaponMesh(
+      initialWeapon.family === 'staff' || initialWeapon.family === 'lance' ? 'stormpiercer_lance' : 'gilded_longsword',
+      textures,
+    );
     this.weaponSocket.add(this.weaponHandle.group);
 
     // Upgraded high-segment alpha-cutout VerletCloth capes!
@@ -459,7 +462,10 @@ export class KnightRig {
     this.currentWeaponId = weapon.id;
     this.weaponSocket.remove(this.weaponHandle.group);
     this.weaponHandle.dispose();
-    this.weaponHandle = createWeaponMesh(weapon.meshFactoryKey, this.textures);
+    this.weaponHandle = createWeaponMesh(
+      weapon.family === 'staff' || weapon.family === 'lance' ? 'stormpiercer_lance' : 'gilded_longsword',
+      this.textures,
+    );
     this.weaponSocket.add(this.weaponHandle.group);
   }
 

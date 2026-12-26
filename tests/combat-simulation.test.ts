@@ -18,28 +18,81 @@ function makeSim(rngValue = 0.99) {
 }
 
 describe('CombatSimulation core mechanics', () => {
-  it('advances 4-hit combo cleanly with input buffering and allows dodge cancel', () => {
+  it('chains 3-hit combo cleanly via tail input buffer and allows instant dodge-cancel', () => {
     const sim = makeSim();
     sim.positionPlayerNearBoss(2.4);
 
-    // Step 1
-    let events = sim.step(1 / 60, { ...createEmptyCombatInput(), attackPressed: true });
+    // Hit 1
+    sim.step(1 / 60, { ...createEmptyCombatInput(), attackPressed: true });
     expect(sim.getSnapshot().player.action).toBe('attack');
     expect(sim.getSnapshot().player.comboStep).toBe(1);
+    expect(sim.getSnapshot().player.activeAttackClip).toBe('1H_Melee_Attack_Slice_Diagonal');
 
-    // Buffer attack slightly before cancel window closes (account for active hitstop)
-    for (let i = 0; i < 16; i++) {
-      events = sim.step(1 / 60, { ...createEmptyCombatInput(), attackPressed: i === 11 });
-      void events;
-    }
-    for (let i = 0; i < 20; i++) {
-      sim.step(1 / 60, createEmptyCombatInput());
+    // Buffer Hit 2 during last ~35% of Hit 1 (sword_l1 cancelAt = 0.29s -> ~18 ticks + hitstop)
+    for (let i = 0; i < 24; i++) {
+      sim.step(1 / 60, { ...createEmptyCombatInput(), attackPressed: i === 14 });
     }
     expect(sim.getSnapshot().player.comboStep).toBe(2);
+    expect(sim.getSnapshot().player.activeAttackClip).toBe('1H_Melee_Attack_Slice_Horizontal');
 
-    // Dodge cancels attack recovery immediately
+    // Buffer Hit 3 during last ~35% of Hit 2
+    for (let i = 0; i < 26; i++) {
+      sim.step(1 / 60, { ...createEmptyCombatInput(), attackPressed: i === 14 });
+    }
+    expect(sim.getSnapshot().player.comboStep).toBe(3);
+    expect(sim.getSnapshot().player.activeAttackClip).toBe('1H_Melee_Attack_Chop');
+
+    // Instant Dodge-Cancel interrupts active attack (fires right after the brief hitstop crunch)
     sim.step(1 / 60, { ...createEmptyCombatInput(), dodgePressed: true });
+    for (let i = 0; i < 4 && sim.getSnapshot().player.action !== 'dodge'; i++) {
+      sim.step(1 / 60, createEmptyCombatInput());
+    }
     expect(sim.getSnapshot().player.action).toBe('dodge');
+    expect(sim.getSnapshot().player.invulnerable).toBe(true);
+
+    // Brief dodge cooldown prevents instant double-dodge spam
+    for (let i = 0; i < 16; i++) sim.step(1 / 60, createEmptyCombatInput());
+    const timeBeforeBlocked = sim.getSnapshot().player.actionTime;
+    sim.step(1 / 60, { ...createEmptyCombatInput(), dodgePressed: true });
+    expect(sim.getSnapshot().player.actionTime).toBeGreaterThan(timeBeforeBlocked);
+
+    // Wait past 0.36s cooldown — buffered dodge auto-fires right as cooldown expires
+    for (let i = 0; i < 8; i++) sim.step(1 / 60, createEmptyCombatInput());
+    expect(sim.getSnapshot().player.action).toBe('dodge');
+    expect(sim.getSnapshot().player.actionTime).toBeLessThan(0.15);
+  });
+
+  it('lights up trailActive only during active swing frames', () => {
+    const sim = makeSim();
+    sim.placePlayerAt(0, 0, 12); // Far from boss so hitstop does not alter frame timing
+    expect(sim.getSnapshot().player.trailActive).toBe(false);
+
+    sim.step(1 / 60, { ...createEmptyCombatInput(), attackPressed: true });
+    // Windup frame (actionTime ~0.016s < activeStart 0.11s)
+    expect(sim.getSnapshot().player.trailActive).toBe(false);
+
+    let sawActiveTrail = false;
+    for (let i = 0; i < 14; i++) {
+      sim.step(1 / 60, createEmptyCombatInput());
+      if (sim.getSnapshot().player.trailActive) sawActiveTrail = true;
+    }
+    expect(sawActiveTrail).toBe(true);
+
+    // Advance into recovery (> activeEnd 0.28s)
+    for (let i = 0; i < 10; i++) sim.step(1 / 60, createEmptyCombatInput());
+    expect(sim.getSnapshot().player.trailActive).toBe(false);
+  });
+
+  it('hot-swaps to Rogue and Mage with an automatic Intro attack at current position', () => {
+    const sim = makeSim();
+    sim.placePlayerAt(3.2, 0, 5.5);
+
+    const swapEvents = sim.step(1 / 60, { ...createEmptyCombatInput(), swapKnightId: 'vesper' });
+    expect(sim.getSnapshot().activeKnightId).toBe('vesper');
+    expect(sim.getSnapshot().player.action).toBe('intro');
+    expect(sim.getSnapshot().player.x).toBeCloseTo(3.2, 0);
+    expect(sim.getSnapshot().player.z).toBeCloseTo(5.5, 0);
+    expect(swapEvents.some((e) => e.type === 'swap' && e.to === 'vesper' && e.intro)).toBe(true);
   });
 
   it('always triggers parry during golden parry window even at 0 affinity (never glances)', () => {
@@ -61,7 +114,6 @@ describe('CombatSimulation core mechanics', () => {
 
     expect(sawParry).toBe(true);
     expect(sawGlance).toBe(false);
-    // Chalice of Saint Aurelia heals 10% max HP on parry
     expect(sim.getSnapshot().boss.posture).toBeGreaterThan(0);
     expect(sim.getSnapshot().stats.parries).toBe(1);
   });
@@ -110,14 +162,13 @@ describe('CombatSimulation core mechanics', () => {
     });
     expect(events.some((e) => e.type === 'perfect_dodge')).toBe(true);
     expect(sim.getSnapshot().worldTimeScale).toBeCloseTo(0.22, 2);
-    expect(sim.getSnapshot().party.alden.hp).toBeCloseTo(hpBefore + 1100 * 0.05, 0);
+    expect(sim.getSnapshot().party.alden.hp).toBeCloseTo(hpBefore + 1150 * 0.05, 0);
   });
 
   it('lets player jump over low shockwave rings and perform plunge slams', () => {
     const sim = makeSim();
     sim.spawnShockwaveForTest({ radius: 0.4, maxClearHeight: 0.9, speed: 10, damage: 150 });
 
-    // Grounded player takes damage when ring passes player (at z=9.5, boss at z=-4.8 -> place player close)
     sim.positionPlayerNearBoss(2.0);
     const hpBeforeGround = sim.getSnapshot().party.alden.hp;
     for (let i = 0; i < 30; i++) {
@@ -125,7 +176,6 @@ describe('CombatSimulation core mechanics', () => {
     }
     expect(sim.getSnapshot().party.alden.hp).toBeLessThan(hpBeforeGround);
 
-    // Jumping player clears shockwave safely
     const airSim = makeSim();
     airSim.positionPlayerNearBoss(2.2);
     airSim.spawnShockwaveForTest({ radius: 0.4, maxClearHeight: 0.9, speed: 9, damage: 150 });
@@ -143,17 +193,22 @@ describe('CombatSimulation core mechanics', () => {
     expect(sawPlunge).toBe(true);
   });
 
-  it('auto-swaps on active knight KO mid-air and defeats only when both fall', () => {
+  it('auto-swaps through alden -> vesper -> isolde on KO and defeats only when all 3 fall', () => {
     const sim = makeSim();
     sim.step(1 / 60, { ...createEmptyCombatInput(), jumpPressed: true });
     expect(sim.getSnapshot().player.y).toBeGreaterThan(0);
 
-    const koEvents = sim.applyDamageToActiveKnight(5000);
-    expect(koEvents.some((e) => e.type === 'player_ko')).toBe(true);
-    expect(koEvents.some((e) => e.type === 'defeat')).toBe(false);
-    expect(sim.getSnapshot().activeKnightId).toBe('isolde');
+    const ko1 = sim.applyDamageToActiveKnight(5000);
+    expect(ko1.some((e) => e.type === 'player_ko')).toBe(true);
+    expect(ko1.some((e) => e.type === 'defeat')).toBe(false);
+    expect(sim.getSnapshot().activeKnightId).toBe('vesper');
     expect(sim.getSnapshot().party.alden.ko).toBe(true);
     expect(sim.getSnapshot().player.vy).toBe(0);
+
+    const ko2 = sim.applyDamageToActiveKnight(5000);
+    expect(ko2.some((e) => e.type === 'defeat')).toBe(false);
+    expect(sim.getSnapshot().activeKnightId).toBe('isolde');
+    expect(sim.getSnapshot().party.vesper.ko).toBe(true);
 
     const defeatEvents = sim.applyDamageToActiveKnight(5000);
     expect(defeatEvents.some((e) => e.type === 'defeat')).toBe(true);
@@ -174,7 +229,7 @@ describe('CombatSimulation core mechanics', () => {
     }
     expect(sawHeal).toBe(true);
     expect(sim.getSnapshot().vialsRemaining).toBe(3);
-    expect(sim.getSnapshot().party.alden.hp).toBeCloseTo(hpBefore + 1100 * 0.45 * 1.25, 0);
+    expect(sim.getSnapshot().party.alden.hp).toBeCloseTo(hpBefore + 1150 * 0.45 * 1.25, 0);
 
     // Sunbound Signet off-field regen
     sim.setArtifact('sunbound_signet');
@@ -183,7 +238,7 @@ describe('CombatSimulation core mechanics', () => {
     for (let i = 0; i < 60; i++) {
       sim.step(1 / 60, createEmptyCombatInput());
     }
-    expect(sim.getSnapshot().party.isolde.hp).toBeCloseTo(isoBefore + 980 * 0.03, 0);
+    expect(sim.getSnapshot().party.isolde.hp).toBeCloseTo(isoBefore + 920 * 0.03, 0);
   });
 
   it('emits victory exactly once when boss falls', () => {
@@ -219,7 +274,6 @@ describe('CombatSimulation core mechanics', () => {
   it('checks shockwave clearance relative to ring.y on elevated altar dais', () => {
     const sim = makeSim();
     sim.positionPlayerNearBoss(1.8);
-    // Elevated shockwave at y = 1.2 (dais height) with player standing grounded on dais at y = 1.2
     sim.spawnShockwaveForTest({
       radius: 0.5,
       y: 1.2,
@@ -253,7 +307,7 @@ describe('CombatSimulation core mechanics', () => {
   it('respects weapon arcRadians so attacks facing away from the boss miss', () => {
     const sim = makeSim();
     sim.positionPlayerNearBoss(2.2);
-    sim.setPlayerFacing(0); // Facing away from boss (boss is at -Z)
+    sim.setPlayerFacing(0);
     let hitCount = 0;
     for (let i = 0; i < 20; i++) {
       const events = sim.step(1 / 60, { ...createEmptyCombatInput(), attackPressed: i === 0 });

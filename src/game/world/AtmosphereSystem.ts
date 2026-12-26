@@ -235,7 +235,7 @@ export class AtmosphereSystem {
     this.maxEmbers = config.emberCount;
     this.rainLines.geometry.setDrawRange(0, this.maxRain * 2);
     this.emberPoints.geometry.setDrawRange(0, this.maxEmbers);
-    for (const r of this.godRays) r.visible = config.godRays;
+    for (const r of this.godRays) r.visible = !this.isHubMode && config.godRays;
     if (this.moonLight.shadow.mapSize.x !== config.shadowMapSize) {
       this.moonLight.shadow.map?.dispose();
       this.moonLight.shadow.map = null;

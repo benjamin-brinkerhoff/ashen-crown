@@ -6,7 +6,7 @@ import { createTextureLibrary, type TextureLibrary } from '../engine/render/text
 import { ModelLoader } from './assets/ModelLoader';
 import { SoundEngine } from './audio/SoundEngine';
 import { CombatCamera } from './camera/CombatCamera';
-import { KnightRig } from './characters/KnightRig';
+import { KayKitCharacterRig } from './characters/KayKitCharacterRig';
 import { CombatSimulation } from './combat/CombatSimulation';
 import { TrailRibbon } from './combat/TrailRibbon';
 import type { SimEvent, SimulationSnapshot } from './combat/types';
@@ -53,7 +53,7 @@ export class GameEngine {
   private readonly trails: TrailRibbon;
   private readonly bossTrail: TrailRibbon;
   private readonly combatCam: CombatCamera;
-  private readonly knights: Record<KnightId, KnightRig>;
+  private readonly knights: Record<KnightId, KayKitCharacterRig>;
   private readonly vaelorRig: VaelorRig;
   private collisionWorld: ZoneCollisionWorld;
   private readonly sim: CombatSimulation;
@@ -104,10 +104,12 @@ export class GameEngine {
     this.sim = new CombatSimulation(this.collisionWorld, this.activeZone, this.save);
 
     const aldenDef = getKnightById('alden');
+    const vesperDef = getKnightById('vesper');
     const isoldeDef = getKnightById('isolde');
     this.knights = {
-      alden: new KnightRig(aldenDef, getWeaponById(this.save.loadout.alden), this.textures, this.renderer.scene),
-      isolde: new KnightRig(isoldeDef, getWeaponById(this.save.loadout.isolde), this.textures, this.renderer.scene),
+      alden: new KayKitCharacterRig(aldenDef, getWeaponById(this.save.loadout.alden), this.renderer.scene),
+      vesper: new KayKitCharacterRig(vesperDef, getWeaponById(this.save.loadout.vesper), this.renderer.scene),
+      isolde: new KayKitCharacterRig(isoldeDef, getWeaponById(this.save.loadout.isolde), this.renderer.scene),
     };
     this.vaelorRig = new VaelorRig(this.textures, this.renderer.scene);
 
@@ -176,10 +178,6 @@ export class GameEngine {
       );
       this.callbacks.onCallout('RUINED CATHEDRAL', '#9dc9ff');
     }
-    this.knights[snap.activeKnightId].cape.reset(
-      new THREE.Vector3(snap.player.x, snap.player.y + 1.5, snap.player.z),
-      new THREE.Vector3(0, 0, 1),
-    );
     this.mode = 'playing';
     this.callbacks.onSnapshot(snap, this.mode, this.lockOn, this.currentFps);
   }
@@ -224,21 +222,22 @@ export class GameEngine {
 
   private positionTitleShowcase(): void {
     this.knights.alden.setVisible(true);
+    this.knights.vesper.setVisible(true);
     this.knights.isolde.setVisible(true);
     if (this.activeZone.zoneMode === 'hub') {
-      this.knights.alden.root.position.set(-2.3, 0, 11.4);
+      this.knights.alden.root.position.set(-2.5, 0, 11.4);
       this.knights.alden.root.rotation.y = 0.28;
-      this.knights.isolde.root.position.set(2.3, 0, 11.6);
+      this.knights.vesper.root.position.set(0, 0, 12.2);
+      this.knights.vesper.root.rotation.y = 0;
+      this.knights.isolde.root.position.set(2.5, 0, 11.4);
       this.knights.isolde.root.rotation.y = -0.28;
-      this.knights.alden.cape.reset(new THREE.Vector3(-2.3, 1.6, 11.0), new THREE.Vector3(0, 0, -1));
-      this.knights.isolde.cape.reset(new THREE.Vector3(2.3, 1.6, 11.2), new THREE.Vector3(0, 0, -1));
     } else {
-      this.knights.alden.root.position.set(-2.1, 0, 5.2);
+      this.knights.alden.root.position.set(-2.3, 0, 5.2);
       this.knights.alden.root.rotation.y = Math.PI - 0.16;
-      this.knights.isolde.root.position.set(2.2, 0, 5.8);
-      this.knights.isolde.root.rotation.y = Math.PI + 0.18;
-      this.knights.alden.cape.reset(new THREE.Vector3(-2.1, 1.6, 5.0), new THREE.Vector3(0, 0, 1));
-      this.knights.isolde.cape.reset(new THREE.Vector3(2.2, 1.6, 5.6), new THREE.Vector3(0, 0, 1));
+      this.knights.vesper.root.position.set(0, 0, 6.1);
+      this.knights.vesper.root.rotation.y = Math.PI;
+      this.knights.isolde.root.position.set(2.3, 0, 5.2);
+      this.knights.isolde.root.rotation.y = Math.PI + 0.16;
       this.vaelorRig.root.position.set(0, 0, -5.8);
       this.vaelorRig.root.rotation.y = 0;
     }
@@ -270,10 +269,6 @@ export class GameEngine {
     for (const k of KNIGHT_ROSTER) {
       this.knights[k.id].setVisible(k.id === snap.activeKnightId);
     }
-    this.knights[snap.activeKnightId].cape.reset(
-      new THREE.Vector3(snap.player.x, snap.player.y + 1.5, snap.player.z),
-      new THREE.Vector3(0, 0, 1),
-    );
     this.syncTrailPalette();
     this.mode = 'playing';
     this.callbacks.onSnapshot(snap, this.mode, this.lockOn, this.currentFps);
@@ -403,8 +398,9 @@ export class GameEngine {
     }
 
     if (this.mode === 'title') {
-      this.knights.alden.update(rawDt, this.elapsed, 'idle', getWeaponById(this.save.loadout.alden).family, 0, 1, 0, 0, false);
-      this.knights.isolde.update(rawDt, this.elapsed, 'idle', getWeaponById(this.save.loadout.isolde).family, 0, 1, 0, 0, false);
+      this.knights.alden.update(rawDt, this.elapsed, 'idle', 0, 0, 0, null, 0, -1, false, false);
+      this.knights.vesper.update(rawDt, this.elapsed, 'idle', 0, 0, 0, null, 0, -1, false, false);
+      this.knights.isolde.update(rawDt, this.elapsed, 'idle', 0, 0, 0, null, 0, -1, false, false);
       if (!isHub) {
         this.vaelorRig.update(rawDt, this.elapsed, { ...snap.boss, x: 0, y: 0, z: -5.8, facing: 0, parryActive: false }, this.renderer.camera.position);
       }
@@ -440,24 +436,23 @@ export class GameEngine {
       this.mode === 'paused' ? 0 : rawDt,
       this.elapsed,
       liveSnap.player.action,
-      liveSnap.player.activeWeaponFamily,
-      liveSnap.player.actionTime,
+      liveSnap.player.moveSpeed,
       liveSnap.player.actionDuration,
       liveSnap.player.comboStep,
-      liveSnap.player.moveSpeed,
+      liveSnap.player.activeAttackClip,
+      liveSnap.player.dodgeDirX,
+      liveSnap.player.dodgeDirZ,
       liveSnap.player.outroBuffTimer > 0,
+      liveSnap.hitstopTimer > 0,
     );
 
-    const emitTrail =
-      liveSnap.player.action === 'attack' ||
-      liveSnap.player.action === 'heavy' ||
-      liveSnap.player.action === 'air_attack' ||
-      liveSnap.player.action === 'plunge' ||
-      liveSnap.player.action === 'skill' ||
-      liveSnap.player.action === 'intro' ||
-      liveSnap.player.action === 'burst';
     const wHandle = activeRig.getWeaponHandle();
-    this.trails.update(rawDt, wHandle.hiltSocket, wHandle.tipSocket, emitTrail && this.mode === 'playing');
+    this.trails.update(
+      rawDt,
+      wHandle.hiltSocket,
+      wHandle.tipSocket,
+      liveSnap.player.trailActive && this.mode === 'playing',
+    );
 
     if (!liveIsHub) {
       this.vaelorRig.update(
@@ -516,6 +511,7 @@ export class GameEngine {
     const live = this.sim.getAffinities();
     this.save.affinities = {
       alden: structuredClone(live.alden),
+      vesper: structuredClone(live.vesper),
       isolde: structuredClone(live.isolde),
     };
     persistSaveState(this.save);
@@ -568,14 +564,12 @@ export class GameEngine {
         this.trails.clear();
         const kDef = getKnightById(ev.to);
         const snap = this.sim.getSnapshot();
-        this.knights[ev.to].cape.reset(
-          new THREE.Vector3(snap.player.x, snap.player.y + 1.5, snap.player.z),
-          new THREE.Vector3(0, 0, 1),
-        );
+        this.knights[ev.to].triggerSwapFlash();
+        this.vfx.spawnRingBurst(snap.player.x, snap.player.y + 0.55, snap.player.z, kDef.accentColor, 15, false);
+        this.vfx.spawnSparks(snap.player.x, snap.player.y + 0.9, snap.player.z, kDef.accentColor, 14, 11);
         if (ev.intro) {
           this.sound.playSwing(true);
-          this.vfx.spawnRingBurst(snap.player.x, snap.player.y + 0.5, snap.player.z, kDef.accentColor, 14, false);
-          this.callbacks.onCallout(`INTRO: ${kDef.introName.toUpperCase()}`, kDef.accentColor);
+          this.callbacks.onCallout(`TAG IN: ${kDef.name.toUpperCase()} — ${kDef.introName.toUpperCase()}`, kDef.accentColor);
         }
       } else if (ev.type === 'heal') {
         this.sound.playHeal();
@@ -584,7 +578,7 @@ export class GameEngine {
       } else if (ev.type === 'affinity_up') {
         this.persistAffinities();
         const k = getKnightById(ev.knightId);
-        this.callbacks.onCallout(`${k.name.split(' ')[1]} ${ev.family.toUpperCase()} → ${ev.rank}!`, '#ffd470');
+        this.callbacks.onCallout(`${k.name.toUpperCase()} ${ev.family.toUpperCase()} → ${ev.rank}!`, '#ffd470');
       } else if (ev.type === 'jump') {
         this.sound.playJump();
       } else if (ev.type === 'plunge_impact') {
@@ -633,6 +627,7 @@ export class GameEngine {
     this.bossTrail.dispose();
     this.vfx.dispose();
     this.knights.alden.dispose();
+    this.knights.vesper.dispose();
     this.knights.isolde.dispose();
     this.vaelorRig.dispose();
     this.atmosphere.dispose();

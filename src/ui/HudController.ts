@@ -251,7 +251,7 @@ export class HudController {
       ${knightCards}
       <div class="armory-section-label">EQUIPPED HEALING ARTIFACT</div>
       <div class="artifact-grid">${artifactCards}</div>
-      <p class="future-note">Schema ready for future Greatsword, Rapier, Halberd, Mace, Hammer, Axe, Greataxe &amp; Flail weapons.</p>
+      <p class="future-note">Equip any standalone medieval weapon onto any hero's hand bone — affinity grows with every swing.</p>
     `;
 
     body.querySelectorAll<HTMLButtonElement>('[data-equip-weapon]').forEach((btn) => {
@@ -382,7 +382,8 @@ export class HudController {
       this.q(`#hp-${k.id}`).style.width = `${(ks.hp / Math.max(1, ks.maxHp)) * 100}%`;
       this.q(`#ko-${k.id}`).classList.toggle('hidden', !ks.ko);
       const fam = getWeaponById(ks.weaponId).family;
-      this.q(`#weapon-tag-${k.id}`).textContent = fam.charAt(0).toUpperCase() + fam.slice(1);
+      const tag = fam === 'greatsword' ? 'G.Sword' : fam === 'greataxe' ? 'G.Axe' : fam.charAt(0).toUpperCase() + fam.slice(1);
+      this.q(`#weapon-tag-${k.id}`).textContent = tag;
       const ring = this.q(`#ring-${k.id}`);
       ring.classList.toggle('ready', ks.concertoGauge >= 100 && !ks.ko);
     }
@@ -416,8 +417,9 @@ export class HudController {
       <div><span>Max Combo</span><strong>${snap.stats.maxCombo}</strong></div>
       <div><span>Glances</span><strong>${snap.stats.glances}</strong></div>
       <div><span>Vials Used</span><strong>${snap.stats.vialsUsed}/${snap.maxVials}</strong></div>
-      <div><span>Alden Aff. XP</span><strong>+${snap.stats.affinityXpGained.alden}</strong></div>
-      <div><span>Isolde Aff. XP</span><strong>+${snap.stats.affinityXpGained.isolde}</strong></div>
+      <div><span>Knight Aff. XP</span><strong>+${snap.stats.affinityXpGained.alden}</strong></div>
+      <div><span>Rogue Aff. XP</span><strong>+${snap.stats.affinityXpGained.vesper}</strong></div>
+      <div><span>Mage Aff. XP</span><strong>+${snap.stats.affinityXpGained.isolde}</strong></div>
     `;
   }
 }

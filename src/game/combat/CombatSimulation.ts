@@ -33,7 +33,7 @@ import type {
 export const GRAVITY = 28.0;
 export const JUMP_VELOCITY = 11.4;
 export const PLUNGE_SPEED = -24.0;
-export const INPUT_BUFFER_WINDOW = 0.18;
+export const INPUT_BUFFER_WINDOW = 0.26;
 export const COYOTE_TIME = 0.10;
 export const JUMP_BUFFER_WINDOW = 0.12;
 export const PERFECT_DODGE_IFRAMES = 0.22;
@@ -86,6 +86,7 @@ export class CombatSimulation {
   private bufferedAction: 'attack' | 'heavy' | 'dodge' | 'skill' | 'burst' | 'grapple' | 'heal' | null = null;
   private bufferedTimer = 0;
   private dodgeTimer = 0;
+  private dodgeCooldown = 0;
   private dodgeDirX = 0;
   private dodgeDirZ = -1;
   private invulnTimer = 0;
@@ -114,6 +115,7 @@ export class CombatSimulation {
     this.vialsRemaining = getMaxVials(this.equippedArtifact);
     this.affinities = {
       alden: structuredClone(saveState.affinities.alden),
+      vesper: structuredClone(saveState.affinities.vesper),
       isolde: structuredClone(saveState.affinities.isolde),
     };
     this.party = this.buildParty(saveState.loadout);
@@ -123,30 +125,20 @@ export class CombatSimulation {
   }
 
   private buildParty(loadout: Record<KnightId, string>): Record<KnightId, KnightRuntimeState> {
-    const alden = KNIGHT_ROSTER[0];
-    const isolde = KNIGHT_ROSTER[1];
-    return {
-      alden: {
-        id: 'alden',
-        hp: alden.maxHp,
-        maxHp: alden.maxHp,
+    const result = {} as Record<KnightId, KnightRuntimeState>;
+    for (const k of KNIGHT_ROSTER) {
+      result[k.id] = {
+        id: k.id,
+        hp: k.maxHp,
+        maxHp: k.maxHp,
         ko: false,
-        weaponId: getWeaponById(loadout.alden).id,
+        weaponId: getWeaponById(loadout[k.id]).id,
         skillCooldown: 0,
         burstGauge: 25,
-        concertoGauge: 40,
-      },
-      isolde: {
-        id: 'isolde',
-        hp: isolde.maxHp,
-        maxHp: isolde.maxHp,
-        ko: false,
-        weaponId: getWeaponById(loadout.isolde).id,
-        skillCooldown: 0,
-        burstGauge: 25,
-        concertoGauge: 40,
-      },
-    };
+        concertoGauge: 50,
+      };
+    }
+    return result;
   }
 
   private createFreshStats(): DuelStats {
@@ -160,7 +152,7 @@ export class CombatSimulation {
       hitsLanded: 0,
       plungeHits: 0,
       vialsUsed: 0,
-      affinityXpGained: { alden: 0, isolde: 0 },
+      affinityXpGained: { alden: 0, vesper: 0, isolde: 0 },
     };
   }
 
@@ -197,6 +189,7 @@ export class CombatSimulation {
     this.bufferedAction = null;
     this.bufferedTimer = 0;
     this.dodgeTimer = 0;
+    this.dodgeCooldown = 0;
     this.invulnTimer = 0;
     this.hitstopTimer = 0;
     this.slowMoTimer = 0;
@@ -381,6 +374,7 @@ export class CombatSimulation {
         this.attackHitApplied = false;
         this.drinkApplied = false;
         this.dodgeTimer = 0;
+    this.dodgeCooldown = 0;
         this.airAttacksUsed = 0;
         this.vy = 0;
         this.invulnTimer = 0.8;
@@ -432,6 +426,7 @@ export class CombatSimulation {
     if (this.comboResetTimer === 0) this.comboStep = 0;
     this.invulnTimer = Math.max(0, this.invulnTimer - dt);
     this.dodgeTimer = Math.max(0, this.dodgeTimer - dt);
+    this.dodgeCooldown = Math.max(0, this.dodgeCooldown - dt);
     this.portalCooldown = Math.max(0, this.portalCooldown - dt);
 
     // Queue inputs into buffers so button presses feel super responsive
@@ -465,25 +460,21 @@ export class CombatSimulation {
       if (!target.ko && target.hp > 0) {
         const fromId = this.activeKnightId;
         const fromState = this.party[fromId];
-        const introReady = fromState.concertoGauge >= 100;
-        if (introReady) {
+        const concertoBurst = fromState.concertoGauge >= 100;
+        if (concertoBurst) {
           fromState.concertoGauge = 0;
           this.outroBuffTimer = 6.0;
         }
+        // Always perform a snappy WuWa tag-in Intro attack + flash ring at current position!
         this.activeKnightId = target.id;
         this.currentAttackSpec = null;
         this.attackHitApplied = false;
         this.actionTime = 0;
-        if (introReady) {
-          this.action = 'intro';
-          this.actionDuration = 0.56;
-          this.invulnTimer = 0.45;
-          this.faceBoss();
-        } else {
-          this.action = 'idle';
-          this.actionDuration = 0;
-        }
-        events.push({ type: 'swap', from: fromId, to: target.id, intro: introReady });
+        this.action = 'intro';
+        this.actionDuration = 0.50;
+        this.invulnTimer = 0.42;
+        if (this.zone.zoneMode === 'boss') this.faceBoss();
+        events.push({ type: 'swap', from: fromId, to: target.id, intro: true });
       }
     }
 
@@ -498,7 +489,7 @@ export class CombatSimulation {
     // Immediate dodge / jump / action transitions
     const canCancel = this.canCancelCurrentAction();
 
-    if (this.bufferedAction === 'dodge' && (this.action !== 'dodge' || this.actionTime > 0.25)) {
+    if (this.bufferedAction === 'dodge' && this.dodgeCooldown <= 0 && (this.action !== 'dodge' || this.actionTime > 0.22)) {
       this.consumeBufferedAction();
       this.startDodge(input, events);
     } else if (this.jumpBufferTimer > 0 && this.coyoteTimer > 0 && (canCancel || this.action === 'idle' || this.action === 'run')) {
@@ -561,7 +552,7 @@ export class CombatSimulation {
         this.invulnTimer = 0.32;
         this.currentAttackSpec = null;
         this.attackHitApplied = false;
-        this.faceBoss();
+        if (this.zone.zoneMode === 'boss') this.faceBoss();
         events.push({ type: 'skill', knightId: activeKnight.id, x: this.px, y: this.py, z: this.pz });
       } else if (act === 'burst' && activeKnight.burstGauge >= 100) {
         this.consumeBufferedAction();
@@ -572,7 +563,7 @@ export class CombatSimulation {
         this.invulnTimer = 1.25;
         this.currentAttackSpec = null;
         this.attackHitApplied = false;
-        this.faceBoss();
+        if (this.zone.zoneMode === 'boss') this.faceBoss();
         events.push({ type: 'burst', knightId: activeKnight.id, x: this.px, y: this.py, z: this.pz });
       } else if (act === 'grapple') {
         this.consumeBufferedAction();
@@ -739,6 +730,7 @@ export class CombatSimulation {
     this.actionTime = 0;
     this.actionDuration = 0.34;
     this.dodgeTimer = 0.26;
+    this.dodgeCooldown = 0.36;
     this.invulnTimer = PERFECT_DODGE_IFRAMES;
     this.currentAttackSpec = null;
 
@@ -856,9 +848,12 @@ export class CombatSimulation {
       this.vy = PLUNGE_SPEED;
     } else if (this.action === 'attack' || this.action === 'heavy' || this.action === 'air_attack') {
       const spec = this.currentAttackSpec;
-      const lunge = spec && this.actionTime >= spec.activeStart - 0.05 && this.actionTime <= spec.activeEnd
-        ? spec.lungeSpeed
-        : 0;
+      let lunge = 0;
+      if (spec && this.actionTime >= spec.activeStart - 0.06 && this.actionTime <= spec.activeEnd) {
+        const span = Math.max(0.01, spec.activeEnd - (spec.activeStart - 0.06));
+        const t = Math.min(1, Math.max(0, (this.actionTime - (spec.activeStart - 0.06)) / span));
+        lunge = spec.lungeSpeed * Math.sin(t * Math.PI);
+      }
       this.vx = Math.sin(this.facing) * lunge;
       this.vz = Math.cos(this.facing) * lunge;
     } else if (this.action === 'skill' || this.action === 'intro') {
@@ -873,7 +868,9 @@ export class CombatSimulation {
       this.vx = moveDirX * targetSpeed;
       this.vz = moveDirZ * targetSpeed;
       if (moveMag > 0.08) {
-        this.facing = Math.atan2(moveDirX, moveDirZ);
+        const targetFacing = Math.atan2(moveDirX, moveDirZ);
+        const angleDiff = ((targetFacing - this.facing + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+        this.facing += angleDiff * Math.min(1, dt * 13.5);
         if (this.grounded) this.action = 'run';
       } else if (this.grounded) {
         this.action = 'idle';
@@ -1197,9 +1194,21 @@ export class CombatSimulation {
         moveSpeed: Math.hypot(this.vx, this.vz),
         activeWeaponId: weapon.id,
         activeWeaponFamily: weapon.family,
+        activeAttackClip: this.currentAttackSpec?.animClip ?? null,
+        trailActive:
+          (this.currentAttackSpec !== null &&
+            this.actionTime >= Math.max(0, this.currentAttackSpec.activeStart - 0.03) &&
+            this.actionTime <= this.currentAttackSpec.activeEnd + 0.08) ||
+          ((this.action === 'skill' || this.action === 'intro') &&
+            this.actionTime >= 0.06 &&
+            this.actionTime <= 0.42) ||
+          (this.action === 'burst' && this.actionTime >= 0.14 && this.actionTime <= 0.9),
+        dodgeDirX: this.dodgeDirX,
+        dodgeDirZ: this.dodgeDirZ,
       },
       party: {
         alden: { ...this.party.alden },
+        vesper: { ...this.party.vesper },
         isolde: { ...this.party.isolde },
       },
       boss: this.boss.getSnapshot(),

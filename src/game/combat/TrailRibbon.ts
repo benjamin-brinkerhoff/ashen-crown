@@ -37,7 +37,7 @@ export class TrailRibbon {
     this.mat = new THREE.MeshBasicMaterial({
       vertexColors: true,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.92,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       side: THREE.DoubleSide,
@@ -73,8 +73,8 @@ export class TrailRibbon {
         this.tipHist.pop();
       }
     } else {
-      this.activeFade = Math.max(0, this.activeFade - dt * 5.2);
-      if (this.hiltHist.length > 0 && this.activeFade < 0.85) {
+      this.activeFade = Math.max(0, this.activeFade - dt * 3.4);
+      if (this.hiltHist.length > 0 && this.activeFade < 0.72) {
         this.hiltHist.pop();
         this.tipHist.pop();
       }
@@ -103,12 +103,12 @@ export class TrailRibbon {
       this.positions[base + 4] = tp.y;
       this.positions[base + 5] = tp.z;
 
-      colTmp.copy(this.secondary).multiplyScalar(fade * 0.45);
+      colTmp.copy(this.secondary).multiplyScalar(fade * 0.75);
       this.colors[base] = colTmp.r;
       this.colors[base + 1] = colTmp.g;
       this.colors[base + 2] = colTmp.b;
 
-      colTmp.copy(this.primary).multiplyScalar(fade * 1.15);
+      colTmp.copy(this.primary).multiplyScalar(fade * 1.45);
       this.colors[base + 3] = colTmp.r;
       this.colors[base + 4] = colTmp.g;
       this.colors[base + 5] = colTmp.b;

@@ -6,12 +6,13 @@ import {
 import { isValidArtifactId, type ArtifactId } from '../data/healing';
 import { KNIGHT_ROSTER, type KnightId } from '../data/knights';
 import { ALL_WEAPON_FAMILIES, WEAPON_REGISTRY } from '../data/weapons';
+
 export type QualityPreset = 'ultra' | 'high' | 'balanced';
 
-export const SAVE_KEY = 'ashen_crown_save_v1';
+export const SAVE_KEY = 'ashen_crown_save_v2';
 
 export interface SaveState {
-  version: 1;
+  version: 2;
   loadout: Record<KnightId, string>;
   equippedArtifact: ArtifactId;
   affinities: Record<KnightId, AffinityMap>;
@@ -23,41 +24,39 @@ export interface SaveState {
 const VALID_QUALITIES = new Set<QualityPreset>(['ultra', 'high', 'balanced']);
 
 export function createDefaultSaveState(): SaveState {
-  const alden = KNIGHT_ROSTER[0];
-  const isolde = KNIGHT_ROSTER[1];
+  const loadout = {} as Record<KnightId, string>;
+  const affinities = {} as Record<KnightId, AffinityMap>;
+  for (const k of KNIGHT_ROSTER) {
+    loadout[k.id] = k.defaultWeaponId;
+    affinities[k.id] = createDefaultAffinities(k.primaryWeapon, k.secondaryWeapon);
+  }
   return {
-    version: 1,
-    loadout: {
-      alden: alden.defaultWeaponId,
-      isolde: isolde.defaultWeaponId,
-    },
+    version: 2,
+    loadout,
     equippedArtifact: 'chalice_aurelia',
-    affinities: {
-      alden: createDefaultAffinities(alden.primaryWeapon, alden.secondaryWeapon),
-      isolde: createDefaultAffinities(isolde.primaryWeapon, isolde.secondaryWeapon),
-    },
+    affinities,
     quality: 'high',
     muted: false,
     showTouchControls: 'auto',
   };
 }
 
-function sanitizeAffinities(
-  rawKnight: unknown,
-  fallback: AffinityMap,
-): AffinityMap {
+function sanitizeAffinities(rawKnight: unknown, fallback: AffinityMap): AffinityMap {
   const result = {} as AffinityMap;
-  const source = rawKnight && typeof rawKnight === 'object' ? (rawKnight as Record<string, unknown>) : {};
+  const source =
+    rawKnight && typeof rawKnight === 'object' ? (rawKnight as Record<string, unknown>) : {};
   for (const family of ALL_WEAPON_FAMILIES) {
     const rawEntry = source[family];
     if (rawEntry && typeof rawEntry === 'object') {
       const e = rawEntry as { level?: unknown; xp?: unknown };
-      const levelRaw = typeof e.level === 'number' && Number.isFinite(e.level)
-        ? clampAffinityLevel(e.level)
-        : fallback[family].level;
-      const xpRaw = typeof e.xp === 'number' && Number.isFinite(e.xp) && e.xp >= 0
-        ? Math.min(99.9, e.xp)
-        : 0;
+      const levelRaw =
+        typeof e.level === 'number' && Number.isFinite(e.level)
+          ? clampAffinityLevel(e.level)
+          : fallback[family].level;
+      const xpRaw =
+        typeof e.xp === 'number' && Number.isFinite(e.xp) && e.xp >= 0
+          ? Math.min(99.9, e.xp)
+          : 0;
       result[family] = { level: levelRaw, xp: levelRaw >= 100 ? 0 : xpRaw };
     } else {
       result[family] = { ...fallback[family] };
@@ -90,27 +89,32 @@ export function loadSaveState(
   if (!parsed || typeof parsed !== 'object') return defaults;
 
   const data = parsed as Partial<Record<string, unknown>>;
-  const rawLoadout = data.loadout && typeof data.loadout === 'object'
-    ? (data.loadout as Record<string, unknown>)
-    : {};
-  const loadout: Record<KnightId, string> = {
-    alden:
-      typeof rawLoadout.alden === 'string' && Object.hasOwn(WEAPON_REGISTRY, rawLoadout.alden)
-        ? rawLoadout.alden
-        : defaults.loadout.alden,
-    isolde:
-      typeof rawLoadout.isolde === 'string' && Object.hasOwn(WEAPON_REGISTRY, rawLoadout.isolde)
-        ? rawLoadout.isolde
-        : defaults.loadout.isolde,
-  };
+  const rawLoadout =
+    data.loadout && typeof data.loadout === 'object'
+      ? (data.loadout as Record<string, unknown>)
+      : {};
+  const loadout = {} as Record<KnightId, string>;
+  for (const k of KNIGHT_ROSTER) {
+    const candidate = rawLoadout[k.id];
+    loadout[k.id] =
+      typeof candidate === 'string' && Object.hasOwn(WEAPON_REGISTRY, candidate)
+        ? candidate
+        : defaults.loadout[k.id];
+  }
 
   const equippedArtifact: ArtifactId = isValidArtifactId(data.equippedArtifact)
     ? data.equippedArtifact
     : defaults.equippedArtifact;
 
-  const rawAffinities = data.affinities && typeof data.affinities === 'object'
-    ? (data.affinities as Record<string, unknown>)
-    : {};
+  const rawAffinities =
+    data.affinities && typeof data.affinities === 'object'
+      ? (data.affinities as Record<string, unknown>)
+      : {};
+
+  const affinities = {} as Record<KnightId, AffinityMap>;
+  for (const k of KNIGHT_ROSTER) {
+    affinities[k.id] = sanitizeAffinities(rawAffinities[k.id], defaults.affinities[k.id]);
+  }
 
   const quality: QualityPreset =
     typeof data.quality === 'string' && VALID_QUALITIES.has(data.quality as QualityPreset)
@@ -119,18 +123,17 @@ export function loadSaveState(
 
   const muted = typeof data.muted === 'boolean' ? data.muted : defaults.muted;
   const showTouchControls =
-    data.showTouchControls === true || data.showTouchControls === false || data.showTouchControls === 'auto'
+    data.showTouchControls === true ||
+    data.showTouchControls === false ||
+    data.showTouchControls === 'auto'
       ? data.showTouchControls
       : defaults.showTouchControls;
 
   return {
-    version: 1,
+    version: 2,
     loadout,
     equippedArtifact,
-    affinities: {
-      alden: sanitizeAffinities(rawAffinities.alden, defaults.affinities.alden),
-      isolde: sanitizeAffinities(rawAffinities.isolde, defaults.affinities.isolde),
-    },
+    affinities,
     quality,
     muted,
     showTouchControls,
